@@ -35,6 +35,8 @@ from src.presentation.handler.keyboard.admin_keyboard import (
     get_exam_deadline_keyboard,
     get_back_to_deadline_keyboard
 )
+from src.presentation.handler.keyboard.candidate_keyboard import get_notification_keyboard
+from src.presentation.handler.keyboard.employee_keyboard import get_employee_notification_keyboard
 
 logger = logging.getLogger(__name__)
 
@@ -1458,6 +1460,10 @@ class AdminHandler:
             # Отправляем уведомление пользователю
             try:
                 bot: Bot = callback_query.bot
+
+                # Выбираем правильную клавиатуру в зависимости от роли
+                notification_keyboard = get_notification_keyboard() if candidate.role == UserRole.CANDIDATE else get_employee_notification_keyboard()
+
                 await bot.send_message(
                     chat_id=candidate_id,
                     text=(
@@ -1465,8 +1471,9 @@ class AdminHandler:
                         f"<b>Экзамен:</b> {exam.name}\n"
                         f"<b>Количество вопросов:</b> {exam.total_questions}\n"
                         f"<b>Срок выполнения:</b> {deadline_notification}\n\n"
-                        f"Перейдите в меню для прохождения экзамена."
-                    )
+                        f"Нажмите кнопку ниже, чтобы перейти в меню и начать прохождение экзамена."
+                    ),
+                    reply_markup=notification_keyboard
                 )
             except Exception as notification_error:
                 logger.warning(f"Не удалось отправить уведомление пользователю {candidate_id}: {notification_error}")

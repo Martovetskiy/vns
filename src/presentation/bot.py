@@ -10,8 +10,10 @@ from src.application.usecase.delete_user_use_case import DeleteUserUseCase
 from src.application.usecase.generate_invite_code_use_case import GenerateInviteCodeUseCase
 from src.application.usecase.get_all_exam_variants_use_case import GetAllExamVariantsUseCase
 from src.application.usecase.get_all_themes_use_case import GetAllThemesUseCase
+from src.application.usecase.get_exam_assignment_by_id_use_case import GetExamAssignmentByIdUseCase
 from src.application.usecase.get_theme_questions_count_use_case import GetThemeQuestionsCountUseCase
 from src.application.usecase.get_user_by_id_use_case import GetUserByIdUseCase
+from src.application.usecase.get_user_exam_assignments_use_case import GetUserExamAssignmentsUseCase
 from src.application.usecase.register_user_use_case import RegisterUserUseCase
 from src.application.usecase.get_all_users_use_case import GetAllUsersUseCase
 from src.application.usecase.update_user_role_use_case import UpdateUserRoleUseCase
@@ -96,6 +98,14 @@ async def start_bot():
         user_repository=user_repository
     )
 
+    get_user_exam_assignments_use_case = GetUserExamAssignmentsUseCase(
+        exam_assignment_repository=exam_assignment_repository
+    )
+
+    get_exam_assignment_by_id_use_case = GetExamAssignmentByIdUseCase(
+        exam_assignment_repository=exam_assignment_repository
+    )
+
     # Handlers
     admin_handler = AdminHandler(
         update_user_role_use_case=update_user_role_use_case,
@@ -114,10 +124,16 @@ async def start_bot():
         get_user_by_id_use_case
     )
     employee_handler = EmployeeHandler(
-        get_user_by_id_use_case,
+        get_user_by_id_use_case=get_user_by_id_use_case,
+        get_user_exam_assignments_use_case=get_user_exam_assignments_use_case,
+        get_exam_assignment_by_id_use_case=get_exam_assignment_by_id_use_case,
+        get_all_exam_variants_use_case=get_all_exam_variants_use_case,
     )
     candidate_handler = CandidateHandler(
-        get_user_by_id_use_case,
+        get_user_by_id_use_case=get_user_by_id_use_case,
+        get_user_exam_assignments_use_case=get_user_exam_assignments_use_case,
+        get_exam_assignment_by_id_use_case=get_exam_assignment_by_id_use_case,
+        get_all_exam_variants_use_case=get_all_exam_variants_use_case,
     )
 
     bot = Bot(
