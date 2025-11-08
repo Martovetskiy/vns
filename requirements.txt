@@ -1,0 +1,5 @@
+aiogram>=3.22.0
+pydantic
+sqlalchemy
+psycopg2-binary
+python-dotenv

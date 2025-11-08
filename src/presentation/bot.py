@@ -1,0 +1,91 @@
+import logging
+
+from aiogram import Bot, Dispatcher
+from aiogram.client.default import DefaultBotProperties
+from aiogram.enums import ParseMode
+
+from src.application.usecase.generate_invite_code_use_case import GenerateInviteCodeUseCase
+from src.application.usecase.get_user_by_id_use_case import GetUserByIdUseCase
+from src.application.usecase.register_user_use_case import RegisterUserUseCase
+from src.application.usecase.get_all_users_use_case import GetAllUsersUseCase
+from src.config import DATABASE_URL, BOT_TOKEN
+from src.infrastructure.persistance.database import Database
+from src.infrastructure.persistance.repository.sqlalchemy_invite_code_repository import SQLAlchemyInviteCodeRepository
+from src.infrastructure.persistance.repository.sqlalchemy_user_repository import SQLAlchemyUserRepository
+from src.infrastructure.service.random_invite_code_generator import RandomInviteCodeGenerator
+from src.presentation.handler.admin_handler import AdminHandler
+from src.presentation.handler.shared_handler import SharedHandler
+from src.presentation.handler.employee_handler import EmployeeHandler
+from src.presentation.handler.candidate_handler import CandidateHandler
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+
+
+async def start_bot():
+    logger.info("Starting bot...")
+
+    database = Database(DATABASE_URL)
+    database.create_all()
+    logger.info("Database initialized")
+
+    # Repositories
+    user_repository = SQLAlchemyUserRepository(database)
+    invite_code_repository = SQLAlchemyInviteCodeRepository(database)
+
+    invite_code_generator = RandomInviteCodeGenerator()
+
+    # Use cases
+    generate_invite_code_use_case = GenerateInviteCodeUseCase(
+        invite_code_repository=invite_code_repository,
+        invite_code_generator=invite_code_generator
+    )
+    get_user_by_id_use_case = GetUserByIdUseCase(
+        user_repository=user_repository
+    )
+    register_user_use_case = RegisterUserUseCase(
+        user_repository=user_repository,
+        invite_code_repository=invite_code_repository
+    )
+
+    get_all_users_use_case = GetAllUsersUseCase(
+        user_repository=user_repository
+    )
+
+    # Handlers
+    admin_handler = AdminHandler(
+        generate_invite_code_use_case,
+        get_user_by_id_use_case,
+        get_all_users_use_case,
+    )
+    shared_handler = SharedHandler(
+        register_user_use_case,
+        get_user_by_id_use_case
+    )
+    employee_handler = EmployeeHandler(
+        get_user_by_id_use_case,
+    )
+    candidate_handler = CandidateHandler(
+        get_user_by_id_use_case,
+    )
+
+    bot = Bot(
+        token=BOT_TOKEN,
+        default=DefaultBotProperties(parse_mode=ParseMode.HTML)
+    )
+    dp = Dispatcher()
+
+    dp.include_router(shared_handler.router)
+    dp.include_router(admin_handler.router)
+    dp.include_router(employee_handler.router)
+    dp.include_router(candidate_handler.router)
+
+    logger.info("Bot is starting polling...")
+
+    try:
+        await dp.start_polling(bot)
+    finally:
+        await bot.session.close()
+        database.close()
+        logger.info("Bot stopped")
+
