@@ -1,16 +1,26 @@
 from aiogram import Router, types, F
 import logging
+from datetime import datetime, UTC
+import random
 
 from src.application.usecase.get_exam_assignment_by_id_use_case import GetExamAssignmentByIdUseCase
 from src.application.usecase.get_user_exam_assignments_use_case import GetUserExamAssignmentsUseCase
 from src.application.usecase.get_user_by_id_use_case import GetUserByIdUseCase
 from src.application.usecase.get_all_exam_variants_use_case import GetAllExamVariantsUseCase
+from src.application.usecase.start_exam_use_case import StartExamUseCase
+from src.application.usecase.get_active_exam_session_use_case import GetActiveExamSessionUseCase
+from src.application.usecase.get_current_exam_question_use_case import GetCurrentExamQuestionUseCase
+from src.application.usecase.answer_exam_question_use_case import AnswerExamQuestionUseCase
+from src.application.usecase.complete_exam_use_case import CompleteExamUseCase
+from src.application.usecase.get_exam_question_count_use_case import GetExamQuestionCountUseCase
 from src.domain.entity.user import UserRole
 from src.presentation.handler.keyboard.candidate_keyboard import (
     get_candidate_main_menu,
     get_back_to_candidate_menu,
     get_candidate_exams_list_keyboard,
-    get_exam_details_keyboard
+    get_exam_details_keyboard,
+    get_exam_question_keyboard,
+    get_exam_completion_keyboard
 )
 from src.presentation.handler.error_handler import ErrorHandler
 
@@ -24,12 +34,27 @@ class CandidateHandler:
             get_user_exam_assignments_use_case: GetUserExamAssignmentsUseCase,
             get_exam_assignment_by_id_use_case: GetExamAssignmentByIdUseCase,
             get_all_exam_variants_use_case: GetAllExamVariantsUseCase,
+            start_exam_use_case: StartExamUseCase,
+            get_active_exam_session_use_case: GetActiveExamSessionUseCase,
+            get_current_exam_question_use_case: GetCurrentExamQuestionUseCase,
+            answer_exam_question_use_case: AnswerExamQuestionUseCase,
+            complete_exam_use_case: CompleteExamUseCase,
+            get_exam_question_count_use_case: GetExamQuestionCountUseCase,
     ):
         self.get_user_by_id_use_case = get_user_by_id_use_case
         self.get_user_exam_assignments_use_case = get_user_exam_assignments_use_case
         self.get_exam_assignment_by_id_use_case = get_exam_assignment_by_id_use_case
         self.get_all_exam_variants_use_case = get_all_exam_variants_use_case
+        self.start_exam_use_case = start_exam_use_case
+        self.get_active_exam_session_use_case = get_active_exam_session_use_case
+        self.get_current_exam_question_use_case = get_current_exam_question_use_case
+        self.answer_exam_question_use_case = answer_exam_question_use_case
+        self.complete_exam_use_case = complete_exam_use_case
+        self.get_exam_question_count_use_case = get_exam_question_count_use_case
         self.router = Router()
+
+        # Словарь для отслеживания времени начала ответа на вопрос
+        self.question_start_times = {}
 
         logger.info("Registering CandidateHandler handlers...")
         self._register_handlers()
@@ -40,6 +65,12 @@ class CandidateHandler:
         self.router.callback_query.register(self.show_my_exams, F.data == f"{UserRole.CANDIDATE.value}_my_exams")
         self.router.callback_query.register(self.show_exams_page, F.data.startswith(f"{UserRole.CANDIDATE.value}_exams_page_"))
         self.router.callback_query.register(self.show_exam_details, F.data.startswith(f"{UserRole.CANDIDATE.value}_exam_details_"))
+        self.router.callback_query.register(self.start_exam, F.data.startswith(f"{UserRole.CANDIDATE.value}_start_exam_"))
+        self.router.callback_query.register(self.continue_exam, F.data.startswith(f"{UserRole.CANDIDATE.value}_continue_exam_"))
+        self.router.callback_query.register(self.show_exam_question, F.data.startswith(f"{UserRole.CANDIDATE.value}_exam_question_"))
+        self.router.callback_query.register(self.answer_question, F.data.startswith(f"{UserRole.CANDIDATE.value}_answer_"))
+        self.router.callback_query.register(self.skip_question, F.data.startswith(f"{UserRole.CANDIDATE.value}_skip_question_"))
+        self.router.callback_query.register(self.finish_exam, F.data.startswith(f"{UserRole.CANDIDATE.value}_finish_exam_"))
 
     @staticmethod
     async def main_menu(callback_query: types.CallbackQuery):
@@ -198,6 +229,10 @@ class CandidateHandler:
                     percentage = (assignment.score / assignment.max_score * 100) if assignment.max_score > 0 else 0
                     result_text += f"\n<b>Результат:</b> {assignment.score}/{assignment.max_score} ({percentage:.1f}%)"
 
+            # Определяем, можно ли начать экзамен
+            can_start = assignment.status.value == 'pending'
+            is_in_progress = assignment.status.value == 'in_progress'
+
             await callback_query.message.edit_text(
                 f"📋 <b>ДЕТАЛИ ЭКЗАМЕНА</b>\n\n"
                 f"<b>Экзамен:</b> {exam.name}\n"
@@ -207,7 +242,7 @@ class CandidateHandler:
                 f"<b>Назначен:</b> {assignment.assigned_at.strftime('%d.%m.%Y %H:%M')}\n"
                 f"<b>Срок выполнения:</b>\n{deadline_text}"
                 f"{result_text}",
-                reply_markup=get_exam_details_keyboard(assignment_id)
+                reply_markup=get_exam_details_keyboard(assignment_id, can_start, is_in_progress)
             )
             await callback_query.answer()
         except Exception as e:
@@ -218,3 +253,236 @@ class CandidateHandler:
             )
             await callback_query.answer()
 
+    async def start_exam(self, callback_query: types.CallbackQuery):
+        """Начать экзамен"""
+        assignment_id = int(callback_query.data.split("_")[-1])
+
+        try:
+            # Начинаем экзамен
+            session = self.start_exam_use_case(assignment_id, callback_query.from_user.id)
+
+            await callback_query.answer("✅ Экзамен начат!", show_alert=True)
+
+            # Показываем первый вопрос
+            await self._show_question(callback_query.message, session.id, 0)
+
+        except Exception as e:
+            logger.error(f"Error starting exam: {e}")
+            error_message = ErrorHandler.format_error_for_user(e, UserRole.CANDIDATE)
+            await callback_query.message.edit_text(
+                error_message,
+                reply_markup=get_candidate_main_menu()
+            )
+            await callback_query.answer("❌ Ошибка!", show_alert=True)
+
+    async def continue_exam(self, callback_query: types.CallbackQuery):
+        """Продолжить экзамен"""
+        assignment_id = int(callback_query.data.split("_")[-1])
+
+        try:
+            # Получаем активную сессию
+            session = self.get_active_exam_session_use_case(assignment_id)
+
+            if session is None:
+                await callback_query.answer("❌ Активная сессия не найдена", show_alert=True)
+                return
+
+            # Определяем текущий вопрос (первый неотвеченный)
+            from src.domain.repository.exam_session_repository import ExamSessionRepository
+            # Получаем количество ответов
+            # TODO: добавить метод для получения количества ответов
+
+            # Пока просто показываем первый вопрос
+            await self._show_question(callback_query.message, session.id, 0)
+            await callback_query.answer()
+
+        except Exception as e:
+            logger.error(f"Error continuing exam: {e}")
+            error_message = ErrorHandler.format_error_for_user(e, UserRole.CANDIDATE)
+            await callback_query.message.edit_text(
+                error_message,
+                reply_markup=get_candidate_main_menu()
+            )
+            await callback_query.answer("❌ Ошибка!", show_alert=True)
+
+    async def show_exam_question(self, callback_query: types.CallbackQuery):
+        """Показать конкретный вопрос"""
+        parts = callback_query.data.split("_")
+        session_id = int(parts[-2])
+        question_number = int(parts[-1])
+
+        try:
+            await self._show_question(callback_query.message, session_id, question_number)
+            await callback_query.answer()
+        except Exception as e:
+            logger.error(f"Error showing question: {e}")
+            await callback_query.answer("❌ Ошибка при загрузке вопроса", show_alert=True)
+
+    async def answer_question(self, callback_query: types.CallbackQuery):
+        """Записать ответ на вопрос"""
+        parts = callback_query.data.split("_")
+        session_id = int(parts[-3])
+        question_number = int(parts[-2])
+        answer_id = int(parts[-1])
+
+        try:
+            # Получаем информацию о вопросе
+            result = self.get_current_exam_question_use_case(session_id, question_number)
+            if result is None:
+                await callback_query.answer("❌ Вопрос не найден", show_alert=True)
+                return
+
+            question, session_question = result
+
+            # Вычисляем время ответа
+            key = f"{callback_query.from_user.id}_{session_id}_{question_number}"
+            start_time = self.question_start_times.get(key)
+
+            if start_time:
+                time_spent = int((datetime.now(UTC) - start_time).total_seconds())
+                del self.question_start_times[key]
+            else:
+                time_spent = 0
+
+            # Записываем ответ
+            self.answer_exam_question_use_case(
+                session_id,
+                question.id,
+                answer_id,
+                time_spent
+            )
+
+            await callback_query.answer("✅ Ответ записан")
+
+            # Переходим к следующему вопросу
+            total_questions = self.get_exam_question_count_use_case(session_id)
+            next_question = question_number + 1
+
+            if next_question < total_questions:
+                await self._show_question(callback_query.message, session_id, next_question)
+            else:
+                # Это был последний вопрос - показываем кнопку завершения
+                await callback_query.message.edit_text(
+                    "✅ <b>Вы ответили на все вопросы!</b>\n\n"
+                    "Нажмите кнопку ниже, чтобы завершить экзамен и узнать результат.",
+                    reply_markup=get_exam_completion_keyboard(0, UserRole.CANDIDATE)  # assignment_id не важен тут
+                )
+                # Добавим правильную кнопку
+                from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
+                keyboard = [[
+                    InlineKeyboardButton(
+                        text="✅ Завершить экзамен",
+                        callback_data=f"{UserRole.CANDIDATE.value}_finish_exam_{session_id}"
+                    )
+                ]]
+                await callback_query.message.edit_reply_markup(reply_markup=InlineKeyboardMarkup(inline_keyboard=keyboard))
+
+        except Exception as e:
+            logger.error(f"Error answering question: {e}")
+            error_message = ErrorHandler.format_error_for_user(e, UserRole.CANDIDATE)
+            await callback_query.answer(f"❌ {error_message}", show_alert=True)
+
+    async def skip_question(self, callback_query: types.CallbackQuery):
+        """Пропустить вопрос"""
+        parts = callback_query.data.split("_")
+        session_id = int(parts[-2])
+        question_number = int(parts[-1])
+
+        try:
+            # Сбрасываем таймер
+            key = f"{callback_query.from_user.id}_{session_id}_{question_number}"
+            if key in self.question_start_times:
+                del self.question_start_times[key]
+
+            # Переходим к следующему вопросу
+            total_questions = self.get_exam_question_count_use_case(session_id)
+            next_question = question_number + 1
+
+            if next_question < total_questions:
+                await self._show_question(callback_query.message, session_id, next_question)
+                await callback_query.answer("➡️ Вопрос пропущен")
+            else:
+                await callback_query.answer("Это последний вопрос", show_alert=True)
+
+        except Exception as e:
+            logger.error(f"Error skipping question: {e}")
+            await callback_query.answer("❌ Ошибка", show_alert=True)
+
+    async def finish_exam(self, callback_query: types.CallbackQuery):
+        """Завершить экзамен"""
+        session_id = int(callback_query.data.split("_")[-1])
+
+        try:
+            # Завершаем экзамен
+            session = self.complete_exam_use_case(session_id)
+
+            # Формируем результат
+            percentage = 0
+            if session.max_possible_score and session.max_possible_score > 0:
+                percentage = (session.total_score / session.max_possible_score * 100)
+
+            result_emoji = "🎉" if percentage >= 80 else "✅" if percentage >= 60 else "📊"
+
+            await callback_query.message.edit_text(
+                f"{result_emoji} <b>ЭКЗАМЕН ЗАВЕРШЕН!</b>\n\n"
+                f"<b>Ваш результат:</b>\n"
+                f"Правильных ответов: {session.total_score}/{session.max_possible_score}\n"
+                f"Процент: {percentage:.1f}%\n\n"
+                f"Время завершения: {session.completed_at.strftime('%d.%m.%Y %H:%M')}",
+                reply_markup=get_exam_completion_keyboard(session.exam_assignment_id, UserRole.CANDIDATE)
+            )
+            await callback_query.answer("✅ Экзамен завершен!")
+
+        except Exception as e:
+            logger.error(f"Error finishing exam: {e}")
+            error_message = ErrorHandler.format_error_for_user(e, UserRole.CANDIDATE)
+            await callback_query.message.edit_text(
+                error_message,
+                reply_markup=get_candidate_main_menu()
+            )
+            await callback_query.answer("❌ Ошибка!", show_alert=True)
+
+    async def _show_question(self, message: types.Message, session_id: int, question_number: int):
+        """Вспомогательный метод для показа вопроса"""
+        logger.info(f"Showing question {question_number} for session {session_id}")
+        result = self.get_current_exam_question_use_case(session_id, question_number)
+
+        if result is None:
+            logger.error(f"Question {question_number} not found for session {session_id}")
+            await message.edit_text(
+                "❌ Вопрос не найден",
+                reply_markup=get_candidate_main_menu()
+            )
+            return
+
+        question, session_question = result
+        logger.info(f"Loaded question {question.id} with {len(question.answers) if question.answers else 0} answers")
+        total_questions = self.get_exam_question_count_use_case(session_id)
+        logger.info(f"Total questions in session: {total_questions}")
+
+        # Перемешиваем ответы
+        shuffled_answers = question.answers.copy() if question.answers else []
+        random.shuffle(shuffled_answers)
+
+        # Формируем текст с вариантами ответов
+        answers_text = ""
+        for idx, answer in enumerate(shuffled_answers, start=1):
+            answers_text += f"\n{idx}. {answer.content}"
+
+        # Сохраняем время начала ответа на вопрос
+        key = f"{message.chat.id}_{session_id}_{question_number}"
+        self.question_start_times[key] = datetime.now(UTC)
+
+        await message.edit_text(
+            f"📝 <b>Вопрос {question_number + 1} из {total_questions}</b>\n\n"
+            f"{question.content}\n"
+            f"{answers_text}\n\n"
+            f"Выберите вариант ответа:",
+            reply_markup=get_exam_question_keyboard(
+                session_id,
+                question_number,
+                total_questions,
+                shuffled_answers,
+                UserRole.CANDIDATE
+            )
+        )

@@ -1,6 +1,10 @@
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 
 from src.domain.entity.user import UserRole
+from src.presentation.handler.keyboard.candidate_keyboard import (
+    get_exam_question_keyboard,
+    get_exam_completion_keyboard
+)
 
 
 def get_employee_main_menu() -> InlineKeyboardMarkup:
@@ -87,16 +91,31 @@ def get_employee_exams_list_keyboard(assignments: list, page: int = 0, items_per
     return InlineKeyboardMarkup(inline_keyboard=keyboard)
 
 
-def get_employee_exam_details_keyboard(assignment_id: int) -> InlineKeyboardMarkup:
+def get_employee_exam_details_keyboard(assignment_id: int, can_start: bool = False, is_in_progress: bool = False) -> InlineKeyboardMarkup:
     """Создает клавиатуру для детальной информации об экзамене"""
-    keyboard = [
-        [
+    keyboard = []
+
+    if can_start:
+        keyboard.append([
             InlineKeyboardButton(
-                text="◀️ Назад к списку",
-                callback_data=f"{UserRole.EMPLOYEE.value}_my_exams"
+                text="▶️ Начать экзамен",
+                callback_data=f"{UserRole.EMPLOYEE.value}_start_exam_{assignment_id}"
             )
-        ]
-    ]
+        ])
+    elif is_in_progress:
+        keyboard.append([
+            InlineKeyboardButton(
+                text="▶️ Продолжить экзамен",
+                callback_data=f"{UserRole.EMPLOYEE.value}_continue_exam_{assignment_id}"
+            )
+        ])
+
+    keyboard.append([
+        InlineKeyboardButton(
+            text="◀️ Назад к списку",
+            callback_data=f"{UserRole.EMPLOYEE.value}_my_exams"
+        )
+    ])
     return InlineKeyboardMarkup(inline_keyboard=keyboard)
 
 

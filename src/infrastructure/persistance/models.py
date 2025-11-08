@@ -98,3 +98,50 @@ class ExamAssignmentModel(Base):
         return f"<ExamAssignmentModel(id={self.id}, exam_variant_id={self.exam_variant_id}, assigned_to={self.assigned_to_user_id}, status='{self.status}')>"
 
 
+class ExamSessionModel(Base):
+    """Сессия прохождения экзамена"""
+    __tablename__ = "exam_sessions"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    exam_assignment_id = Column(Integer, nullable=False)
+    user_id = Column(BigInteger, nullable=False)
+    status = Column(String(50), nullable=False, default='active')
+    started_at = Column(DateTime, nullable=False, default=lambda: datetime.now(UTC))
+    completed_at = Column(DateTime, nullable=True)
+    total_score = Column(Float, nullable=True)
+    max_possible_score = Column(Float, nullable=True)
+
+    def __repr__(self):
+        return f"<ExamSessionModel(id={self.id}, exam_assignment_id={self.exam_assignment_id}, user_id={self.user_id}, status='{self.status}')>"
+
+
+class ExamSessionQuestionModel(Base):
+    """Вопрос в рамках сессии экзамена"""
+    __tablename__ = "exam_session_questions"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    exam_session_id = Column(Integer, nullable=False)
+    question_id = Column(Integer, nullable=False)
+    question_order = Column(Integer, nullable=False)  # Порядок вопроса в экзамене
+    shown_at = Column(DateTime, nullable=False, default=lambda: datetime.now(UTC))
+
+    def __repr__(self):
+        return f"<ExamSessionQuestionModel(id={self.id}, exam_session_id={self.exam_session_id}, question_id={self.question_id}, order={self.question_order})>"
+
+
+class ExamQuestionAnswerModel(Base):
+    """Ответ пользователя на вопрос в рамках сессии"""
+    __tablename__ = "exam_question_answers"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    exam_session_id = Column(Integer, nullable=False)
+    question_id = Column(Integer, nullable=False)
+    selected_answer_id = Column(Integer, nullable=True)  # Может быть None если пропущен
+    is_correct = Column(Boolean, nullable=True)
+    answered_at = Column(DateTime, nullable=False, default=lambda: datetime.now(UTC))
+    time_spent_seconds = Column(Integer, nullable=False)
+
+    def __repr__(self):
+        return f"<ExamQuestionAnswerModel(id={self.id}, exam_session_id={self.exam_session_id}, question_id={self.question_id}, is_correct={self.is_correct})>"
+
+
