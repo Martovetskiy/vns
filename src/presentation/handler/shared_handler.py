@@ -1,4 +1,4 @@
-from aiogram import Router, types
+from aiogram import Router, types, F
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import StatesGroup, State
@@ -29,6 +29,7 @@ class SharedHandler:
 
     def _register_handlers(self):
         self.router.message.register(self.start_command_handler, Command("start"))
+        self.router.callback_query.register(self.start_registration_callback, F.data == "start_registration")
         self.router.message.register(self.process_invite_code, RegistrationStates.waiting_for_invite_code)
 
     async def process_invite_code(self, message: types.Message, state: FSMContext):
@@ -54,6 +55,17 @@ class SharedHandler:
         except Exception as e:
             error_message = ErrorHandler.format_error_for_user(e, UserRole.CANDIDATE)
             await message.answer(error_message)
+    async def start_registration_callback(self, callback_query: types.CallbackQuery, state: FSMContext):
+        """Обработчик кнопки 'Зарегистрироваться'"""
+        await callback_query.message.edit_text(
+            "👋 <b>Добро пожаловать в VanessaBot!</b>\n\n"
+            "🤖 Я помогу вам подготовиться к профессиональным экзаменам.\n\n"
+            "🎫 Для начала работы введите <b>код приглашения</b>,\n"
+            "который вы получили от администратора:"
+        )
+        await state.set_state(RegistrationStates.waiting_for_invite_code)
+        await callback_query.answer()
+
 
     async def start_command_handler(self, message: types.Message, state: FSMContext):
         existing_user = self.get_user_by_id_use_case(message.from_user.id)

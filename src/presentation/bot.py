@@ -38,6 +38,9 @@ from src.presentation.handler.admin_handler import AdminHandler
 from src.presentation.handler.shared_handler import SharedHandler
 from src.presentation.handler.employee_handler import EmployeeHandler
 from src.presentation.handler.candidate_handler import CandidateHandler
+from src.presentation.middleware.admin_middleware import AdminMiddleware
+from src.presentation.middleware.employee_middleware import EmployeeMiddleware
+from src.presentation.middleware.candidate_middleware import CandidateMiddleware
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -200,6 +203,17 @@ async def start_bot():
         token=BOT_TOKEN,
         default=DefaultBotProperties(parse_mode=ParseMode.HTML)
     )
+    # Подключаем middleware к роутерам
+    admin_handler.router.message.middleware(AdminMiddleware(get_user_by_id_use_case))
+    admin_handler.router.callback_query.middleware(AdminMiddleware(get_user_by_id_use_case))
+
+    employee_handler.router.message.middleware(EmployeeMiddleware(get_user_by_id_use_case))
+    employee_handler.router.callback_query.middleware(EmployeeMiddleware(get_user_by_id_use_case))
+
+    candidate_handler.router.message.middleware(CandidateMiddleware(get_user_by_id_use_case))
+    candidate_handler.router.callback_query.middleware(CandidateMiddleware(get_user_by_id_use_case))
+
+
     dp = Dispatcher()
 
     dp.include_router(shared_handler.router)

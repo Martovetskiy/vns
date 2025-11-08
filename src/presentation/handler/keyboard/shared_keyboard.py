@@ -13,3 +13,16 @@ def get_shared_main_menu(user_role: UserRole) -> InlineKeyboardMarkup:
         ]
     ]
     return InlineKeyboardMarkup(inline_keyboard=keyboard)
+
+
+def get_registration_keyboard() -> InlineKeyboardMarkup:
+    """Клавиатура с кнопкой для перехода к регистрации"""
+    keyboard = [
+        [
+            InlineKeyboardButton(
+                text="📝 Зарегистрироваться",
+                callback_data="start_registration"
+            )
+        ]
+    ]
+    return InlineKeyboardMarkup(inline_keyboard=keyboard)
