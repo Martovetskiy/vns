@@ -733,6 +733,25 @@ class AdminHandler:
         selected_theme_ids = data.get("selected_theme_ids", set())
         available_themes = data.get("available_themes", [])
         selected_themes = [theme for theme in available_themes if theme.id in selected_theme_ids]
+
+        questions_count = data.get("questions_count", {})
+
+        themes_info = "\n".join([
+            f"• {theme.name} ({questions_count[theme.id]} вопросов)"
+            for theme in selected_themes
+        ])
+
+        message = await callback_query.message.edit_text(
+            f"✅ Темы выбраны!\n\n"
+            f"📚 <b>Выбранные темы:</b>\n{themes_info}\n\n"
+            f"📊 <b>Шаг 4 из 4:</b> Выберите количество вопросов в экзамене\n\n"
+            f"Минимум: {min_questions} (по 1 из каждой темы)\n"
+            f"Максимум: {max_questions} (все вопросы из всех тем)",
+            reply_markup=get_question_count_keyboard(min_questions, max_questions)
+        )
+        await state.update_data(last_bot_message_id=message.message_id)
+        await callback_query.answer()
+
     # Обработчики управления пользователями
     async def show_users_list(self, callback_query: types.CallbackQuery, state: FSMContext):
         """Показывает список всех пользователей"""
