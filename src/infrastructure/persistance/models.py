@@ -58,3 +58,23 @@ class AnswerModel(Base):
     id_question = Column(Integer, nullable=False)
     content = Column(String, nullable=False)
     is_correct = Column(Boolean, nullable=False)
+
+
+class ExamVariantModel(Base):
+    __tablename__ = "exam_variants"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    name = Column(String(255), nullable=False)
+    description = Column(String, nullable=True)
+    total_questions = Column(Integer, nullable=False)
+    created_by_user_id = Column(BigInteger, nullable=False)
+    created_at = Column(DateTime, nullable=False, default=lambda: datetime.now(UTC))
+
+
+class ExamVariantThemeModel(Base):
+    __tablename__ = "exam_variant_themes"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    exam_variant_id = Column(Integer, nullable=False)
+    theme_id = Column(Integer, nullable=False)
+
