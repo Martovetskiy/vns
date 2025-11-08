@@ -13,6 +13,12 @@ def get_admin_main_menu() -> InlineKeyboardMarkup:
         ],
         [
             InlineKeyboardButton(
+                text="📋 Назначить экзамен",
+                callback_data=f"{UserRole.ADMIN.value}_assign_exam"
+            )
+        ],
+        [
+            InlineKeyboardButton(
                 text="👥 Управление пользователями",
                 callback_data=f"{UserRole.ADMIN.value}_manage_users"
             )
@@ -372,6 +378,185 @@ def get_confirm_user_action_keyboard(action: str, telegram_id: int, additional_d
             InlineKeyboardButton(
                 text="❌ Отмена",
                 callback_data=f"{UserRole.ADMIN.value}_select_user_{telegram_id}"
+            )
+        ]
+    ]
+    return InlineKeyboardMarkup(inline_keyboard=keyboard)
+
+
+def get_exam_variants_list_keyboard(exam_variants: list, page: int = 0, items_per_page: int = 5) -> InlineKeyboardMarkup:
+    """Создает клавиатуру со списком вариантов экзаменов"""
+    keyboard = []
+
+    # Вычисляем диапазон для текущей страницы
+    start_idx = page * items_per_page
+    end_idx = start_idx + items_per_page
+    page_exams = exam_variants[start_idx:end_idx]
+
+    for exam in page_exams:
+        keyboard.append([
+            InlineKeyboardButton(
+                text=f"📝 {exam.name} ({exam.total_questions} вопросов)",
+                callback_data=f"{UserRole.ADMIN.value}_select_exam_{exam.id}"
+            )
+        ])
+
+    # Кнопки навигации
+    nav_buttons = []
+    if page > 0:
+        nav_buttons.append(
+            InlineKeyboardButton(
+                text="⬅️ Назад",
+                callback_data=f"{UserRole.ADMIN.value}_exams_page_{page - 1}"
+            )
+        )
+    if end_idx < len(exam_variants):
+        nav_buttons.append(
+            InlineKeyboardButton(
+                text="➡️ Далее",
+                callback_data=f"{UserRole.ADMIN.value}_exams_page_{page + 1}"
+            )
+        )
+
+    if nav_buttons:
+        keyboard.append(nav_buttons)
+
+    keyboard.append([
+        InlineKeyboardButton(
+            text="◀️ Назад в меню",
+            callback_data=f"{UserRole.ADMIN.value}_main_menu"
+        )
+    ])
+
+    return InlineKeyboardMarkup(inline_keyboard=keyboard)
+
+
+def get_candidates_list_keyboard(candidates: list, exam_id: int, page: int = 0, items_per_page: int = 5) -> InlineKeyboardMarkup:
+    """Создает клавиатуру со списком кандидатов и работников для назначения экзамена"""
+    keyboard = []
+
+    # Вычисляем диапазон для текущей страницы
+    start_idx = page * items_per_page
+    end_idx = start_idx + items_per_page
+    page_candidates = candidates[start_idx:end_idx]
+
+    for candidate in page_candidates:
+        # Определяем иконку в зависимости от роли
+        icon = "👤" if candidate.role == UserRole.CANDIDATE else "👔"
+        role_text = "Кандидат" if candidate.role == UserRole.CANDIDATE else "Работник"
+
+        keyboard.append([
+            InlineKeyboardButton(
+                text=f"{icon} {candidate.name} ({role_text})",
+                callback_data=f"{UserRole.ADMIN.value}_assign_to_{candidate.telegram_id}_exam_{exam_id}"
+            )
+        ])
+
+    # Кнопки навигации
+    nav_buttons = []
+    if page > 0:
+        nav_buttons.append(
+            InlineKeyboardButton(
+                text="⬅️ Назад",
+                callback_data=f"{UserRole.ADMIN.value}_candidates_page_{page - 1}_exam_{exam_id}"
+            )
+        )
+    if end_idx < len(candidates):
+        nav_buttons.append(
+            InlineKeyboardButton(
+                text="➡️ Далее",
+                callback_data=f"{UserRole.ADMIN.value}_candidates_page_{page + 1}_exam_{exam_id}"
+            )
+        )
+
+    if nav_buttons:
+        keyboard.append(nav_buttons)
+
+    keyboard.append([
+        InlineKeyboardButton(
+            text="◀️ Назад к экзаменам",
+            callback_data=f"{UserRole.ADMIN.value}_assign_exam"
+        )
+    ])
+
+    return InlineKeyboardMarkup(inline_keyboard=keyboard)
+
+
+def get_exam_assignment_confirm_keyboard(candidate_id: int, exam_id: int) -> InlineKeyboardMarkup:
+    """Создает клавиатуру подтверждения назначения экзамена"""
+    keyboard = [
+        [
+            InlineKeyboardButton(
+                text="✅ Назначить экзамен",
+                callback_data=f"{UserRole.ADMIN.value}_confirm_assign_{candidate_id}_exam_{exam_id}"
+            )
+        ],
+        [
+            InlineKeyboardButton(
+                text="◀️ Назад",
+                callback_data=f"{UserRole.ADMIN.value}_select_exam_{exam_id}"
+            )
+        ],
+        [
+            InlineKeyboardButton(
+                text="❌ Отмена",
+                callback_data=f"{UserRole.ADMIN.value}_main_menu"
+            )
+        ]
+    ]
+    return InlineKeyboardMarkup(inline_keyboard=keyboard)
+
+
+def get_exam_deadline_keyboard(candidate_id: int, exam_id: int) -> InlineKeyboardMarkup:
+    """Создает клавиатуру для выбора срока выполнения экзамена"""
+    keyboard = [
+        [
+            InlineKeyboardButton(
+                text="⏱️ 1 день",
+                callback_data=f"{UserRole.ADMIN.value}_deadline_1_{candidate_id}_exam_{exam_id}"
+            )
+        ],
+        [
+            InlineKeyboardButton(
+                text="📅 3 дня",
+                callback_data=f"{UserRole.ADMIN.value}_deadline_3_{candidate_id}_exam_{exam_id}"
+            )
+        ],
+        [
+            InlineKeyboardButton(
+                text="📆 7 дней",
+                callback_data=f"{UserRole.ADMIN.value}_deadline_7_{candidate_id}_exam_{exam_id}"
+            )
+        ],
+        [
+            InlineKeyboardButton(
+                text="♾️ Бессрочно",
+                callback_data=f"{UserRole.ADMIN.value}_deadline_unlimited_{candidate_id}_exam_{exam_id}"
+            )
+        ],
+        [
+            InlineKeyboardButton(
+                text="✏️ Свое число дней",
+                callback_data=f"{UserRole.ADMIN.value}_deadline_custom_{candidate_id}_exam_{exam_id}"
+            )
+        ],
+        [
+            InlineKeyboardButton(
+                text="◀️ Назад",
+                callback_data=f"{UserRole.ADMIN.value}_select_exam_{exam_id}"
+            )
+        ]
+    ]
+    return InlineKeyboardMarkup(inline_keyboard=keyboard)
+
+
+def get_back_to_deadline_keyboard(candidate_id: int, exam_id: int) -> InlineKeyboardMarkup:
+    """Создает клавиатуру для возврата к выбору срока"""
+    keyboard = [
+        [
+            InlineKeyboardButton(
+                text="◀️ Назад к выбору срока",
+                callback_data=f"{UserRole.ADMIN.value}_assign_to_{candidate_id}_exam_{exam_id}"
             )
         ]
     ]

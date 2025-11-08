@@ -1,6 +1,6 @@
 from datetime import datetime, UTC
 
-from sqlalchemy import Column, Integer, BigInteger, String, Boolean, DateTime
+from sqlalchemy import Column, Integer, BigInteger, String, Boolean, DateTime, Float
 
 from src.infrastructure.persistance.database import Base
 
@@ -77,4 +77,24 @@ class ExamVariantThemeModel(Base):
     id = Column(Integer, primary_key=True, autoincrement=True)
     exam_variant_id = Column(Integer, nullable=False)
     theme_id = Column(Integer, nullable=False)
+
+
+class ExamAssignmentModel(Base):
+    __tablename__ = "exam_assignments"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    exam_variant_id = Column(Integer, nullable=False)
+    assigned_to_user_id = Column(BigInteger, nullable=False)  # Telegram ID кандидата
+    assigned_by_user_id = Column(BigInteger, nullable=False)  # Telegram ID администратора
+    status = Column(String(50), nullable=False, default='pending')
+    assigned_at = Column(DateTime, nullable=False, default=lambda: datetime.now(UTC))
+    deadline = Column(DateTime, nullable=False)
+    started_at = Column(DateTime, nullable=True)
+    completed_at = Column(DateTime, nullable=True)
+    score = Column(Float, nullable=True)
+    max_score = Column(Float, nullable=True)
+
+    def __repr__(self):
+        return f"<ExamAssignmentModel(id={self.id}, exam_variant_id={self.exam_variant_id}, assigned_to={self.assigned_to_user_id}, status='{self.status}')>"
+
 

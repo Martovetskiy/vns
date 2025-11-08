@@ -4,9 +4,11 @@ from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 
+from src.application.usecase.assign_exam_use_case import AssignExamUseCase
 from src.application.usecase.create_exam_variant_use_case import CreateExamVariantUseCase
 from src.application.usecase.delete_user_use_case import DeleteUserUseCase
 from src.application.usecase.generate_invite_code_use_case import GenerateInviteCodeUseCase
+from src.application.usecase.get_all_exam_variants_use_case import GetAllExamVariantsUseCase
 from src.application.usecase.get_all_themes_use_case import GetAllThemesUseCase
 from src.application.usecase.get_theme_questions_count_use_case import GetThemeQuestionsCountUseCase
 from src.application.usecase.get_user_by_id_use_case import GetUserByIdUseCase
@@ -15,6 +17,7 @@ from src.application.usecase.get_all_users_use_case import GetAllUsersUseCase
 from src.application.usecase.update_user_role_use_case import UpdateUserRoleUseCase
 from src.config import DATABASE_URL, BOT_TOKEN
 from src.infrastructure.persistance.database import Database
+from src.infrastructure.persistance.repository.sqlalchemy_exam_assignment_repository import SQLAlchemyExamAssignmentRepository
 from src.infrastructure.persistance.repository.sqlalchemy_exam_variant_repository import SQLAlchemyExamVariantRepository
 from src.infrastructure.persistance.repository.sqlalchemy_invite_code_repository import SQLAlchemyInviteCodeRepository
 from src.infrastructure.persistance.repository.sqlalchemy_theme_repository import SQLAlchemyThemeRepository
@@ -41,6 +44,7 @@ async def start_bot():
     invite_code_repository = SQLAlchemyInviteCodeRepository(database)
     theme_repository = SQLAlchemyThemeRepository(database)
     exam_variant_repository = SQLAlchemyExamVariantRepository(database)
+    exam_assignment_repository = SQLAlchemyExamAssignmentRepository(database)
 
     invite_code_generator = RandomInviteCodeGenerator()
 
@@ -82,16 +86,28 @@ async def start_bot():
         user_repository=user_repository
     )
 
+    get_all_exam_variants_use_case = GetAllExamVariantsUseCase(
+        exam_variant_repository=exam_variant_repository
+    )
+
+    assign_exam_use_case = AssignExamUseCase(
+        exam_assignment_repository=exam_assignment_repository,
+        exam_variant_repository=exam_variant_repository,
+        user_repository=user_repository
+    )
+
     # Handlers
     admin_handler = AdminHandler(
+        update_user_role_use_case=update_user_role_use_case,
+        delete_user_use_case=delete_user_use_case,
         generate_invite_code_use_case=generate_invite_code_use_case,
         get_user_by_id_use_case=get_user_by_id_use_case,
         get_all_users_use_case=get_all_users_use_case,
         create_exam_variant_use_case=create_exam_variant_use_case,
         get_all_themes_use_case=get_all_themes_use_case,
         get_theme_questions_count_use_case=get_theme_questions_count_use_case,
-        update_user_role_use_case=update_user_role_use_case,
-        delete_user_use_case=delete_user_use_case,
+        get_all_exam_variants_use_case=get_all_exam_variants_use_case,
+        assign_exam_use_case=assign_exam_use_case,
     )
     shared_handler = SharedHandler(
         register_user_use_case,
