@@ -52,3 +52,8 @@ class ExamSessionRepository(ABC):
         """Получить все ответы в рамках сессии"""
         pass
 
+    @abstractmethod
+    def get_answered_question_count(self, session_id: int) -> int:
+        """Получить количество отвеченных вопросов в сессии"""
+        pass
+

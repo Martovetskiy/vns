@@ -40,6 +40,7 @@ class EmployeeHandler:
             answer_exam_question_use_case: AnswerExamQuestionUseCase,
             complete_exam_use_case: CompleteExamUseCase,
             get_exam_question_count_use_case: GetExamQuestionCountUseCase,
+            get_next_unanswered_question_use_case,
     ):
         self.get_user_by_id_use_case = get_user_by_id_use_case
         self.get_user_exam_assignments_use_case = get_user_exam_assignments_use_case
@@ -51,6 +52,7 @@ class EmployeeHandler:
         self.answer_exam_question_use_case = answer_exam_question_use_case
         self.complete_exam_use_case = complete_exam_use_case
         self.get_exam_question_count_use_case = get_exam_question_count_use_case
+        self.get_next_unanswered_question_use_case = get_next_unanswered_question_use_case
         self.router = Router()
 
         # Словарь для отслеживания времени начала ответа на вопрос
@@ -296,8 +298,13 @@ class EmployeeHandler:
                 await callback_query.answer("❌ Активная сессия не найдена", show_alert=True)
                 return
 
-            # Показываем первый вопрос (можно улучшить, чтобы показывать первый неотвеченный)
-            await self._show_question(callback_query.message, session.id, 0)
+            # Определяем следующий неотвеченный вопрос
+            next_question_number = self.get_next_unanswered_question_use_case(session.id)
+
+            logger.info(f"Continuing exam session {session.id}, showing question {next_question_number}")
+
+            # Показываем вопрос
+            await self._show_question(callback_query.message, session.id, next_question_number)
             await callback_query.answer()
 
         except Exception as e:

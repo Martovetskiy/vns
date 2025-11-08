@@ -23,6 +23,7 @@ from src.application.usecase.get_current_exam_question_use_case import GetCurren
 from src.application.usecase.answer_exam_question_use_case import AnswerExamQuestionUseCase
 from src.application.usecase.complete_exam_use_case import CompleteExamUseCase
 from src.application.usecase.get_exam_question_count_use_case import GetExamQuestionCountUseCase
+from src.application.usecase.get_next_unanswered_question_use_case import GetNextUnansweredQuestionUseCase
 from src.config import DATABASE_URL, BOT_TOKEN
 from src.infrastructure.persistance.database import Database
 from src.infrastructure.persistance.repository.sqlalchemy_exam_assignment_repository import SQLAlchemyExamAssignmentRepository
@@ -147,6 +148,10 @@ async def start_bot():
         exam_session_repository=exam_session_repository
     )
 
+    get_next_unanswered_question_use_case = GetNextUnansweredQuestionUseCase(
+        exam_session_repository=exam_session_repository
+    )
+
     # Handlers
     admin_handler = AdminHandler(
         update_user_role_use_case=update_user_role_use_case,
@@ -175,6 +180,7 @@ async def start_bot():
         answer_exam_question_use_case=answer_exam_question_use_case,
         complete_exam_use_case=complete_exam_use_case,
         get_exam_question_count_use_case=get_exam_question_count_use_case,
+        get_next_unanswered_question_use_case=get_next_unanswered_question_use_case,
     )
     candidate_handler = CandidateHandler(
         get_user_by_id_use_case=get_user_by_id_use_case,
@@ -187,6 +193,7 @@ async def start_bot():
         answer_exam_question_use_case=answer_exam_question_use_case,
         complete_exam_use_case=complete_exam_use_case,
         get_exam_question_count_use_case=get_exam_question_count_use_case,
+        get_next_unanswered_question_use_case=get_next_unanswered_question_use_case,
     )
 
     bot = Bot(

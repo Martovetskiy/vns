@@ -119,6 +119,13 @@ class SQLAlchemyExamSessionRepository(ExamSessionRepository):
             ).all()
             return [self._question_answer_model_to_entity(m) for m in models]
 
+    def get_answered_question_count(self, session_id: int) -> int:
+        with self._database.session_scope() as db_session:
+            count = db_session.query(ExamQuestionAnswerModel).filter(
+                ExamQuestionAnswerModel.exam_session_id == session_id
+            ).count()
+            return count
+
     @staticmethod
     def _session_model_to_entity(model: ExamSessionModel) -> ExamSession:
         return ExamSession(
