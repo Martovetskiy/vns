@@ -13,6 +13,12 @@ def get_admin_main_menu() -> InlineKeyboardMarkup:
         ],
         [
             InlineKeyboardButton(
+                text="👥 Управление пользователями",
+                callback_data=f"{UserRole.ADMIN.value}_manage_users"
+            )
+        ],
+        [
+            InlineKeyboardButton(
                 text="👔 Создать код для работника",
                 callback_data=f"{UserRole.ADMIN.value}_create_{UserRole.EMPLOYEE.value}_code"
             )
@@ -227,3 +233,147 @@ def get_exam_confirm_keyboard() -> InlineKeyboardMarkup:
         ]
     ]
     return InlineKeyboardMarkup(inline_keyboard=keyboard)
+
+
+def get_users_list_keyboard(users: list, page: int = 0, items_per_page: int = 5) -> InlineKeyboardMarkup:
+    """Создает клавиатуру со списком пользователей с пагинацией"""
+    from src.config import SUPER_ADMIN_IDS
+
+    keyboard = []
+
+    # Вычисляем диапазон пользователей для текущей страницы
+    start_idx = page * items_per_page
+    end_idx = start_idx + items_per_page
+    page_users = users[start_idx:end_idx]
+
+    for user in page_users:
+        # Определяем эмодзи для роли
+        role_emoji = {
+            UserRole.ADMIN.value: "👑",
+            UserRole.EMPLOYEE.value: "👔",
+            UserRole.CANDIDATE.value: "👤"
+        }.get(user.role.value, "❓")
+
+        # Проверяем, является ли пользователь супер-админом
+        is_super_admin = user.telegram_id in SUPER_ADMIN_IDS
+        super_admin_mark = " 🛡️" if is_super_admin else ""
+
+        keyboard.append([
+            InlineKeyboardButton(
+                text=f"{role_emoji} {user.name}{super_admin_mark}",
+                callback_data=f"{UserRole.ADMIN.value}_select_user_{user.telegram_id}"
+            )
+        ])
+
+    # Кнопки навигации
+    nav_buttons = []
+    if page > 0:
+        nav_buttons.append(
+            InlineKeyboardButton(
+                text="⬅️ Назад",
+                callback_data=f"{UserRole.ADMIN.value}_users_page_{page - 1}"
+            )
+        )
+    if end_idx < len(users):
+        nav_buttons.append(
+            InlineKeyboardButton(
+                text="➡️ Далее",
+                callback_data=f"{UserRole.ADMIN.value}_users_page_{page + 1}"
+            )
+        )
+
+    if nav_buttons:
+        keyboard.append(nav_buttons)
+
+    keyboard.append([
+        InlineKeyboardButton(
+            text="◀️ Назад в меню",
+            callback_data=f"{UserRole.ADMIN.value}_main_menu"
+        )
+    ])
+
+    return InlineKeyboardMarkup(inline_keyboard=keyboard)
+
+
+def get_user_management_keyboard(telegram_id: int, current_role: UserRole) -> InlineKeyboardMarkup:
+    """Создает клавиатуру для управления конкретным пользователем"""
+    from src.config import SUPER_ADMIN_IDS
+
+    keyboard = []
+
+    # Проверяем, является ли пользователь супер-админом
+    is_super_admin = telegram_id in SUPER_ADMIN_IDS
+
+    if not is_super_admin:
+        # Кнопки изменения роли
+        role_buttons = []
+
+        if current_role != UserRole.ADMIN:
+            role_buttons.append([
+                InlineKeyboardButton(
+                    text="👑 Повысить до Администратора",
+                    callback_data=f"{UserRole.ADMIN.value}_change_role_{telegram_id}_{UserRole.ADMIN.value}"
+                )
+            ])
+
+        if current_role != UserRole.EMPLOYEE:
+            role_buttons.append([
+                InlineKeyboardButton(
+                    text="👔 Изменить на Работника",
+                    callback_data=f"{UserRole.ADMIN.value}_change_role_{telegram_id}_{UserRole.EMPLOYEE.value}"
+                )
+            ])
+
+        if current_role != UserRole.CANDIDATE:
+            role_buttons.append([
+                InlineKeyboardButton(
+                    text="👤 Понизить до Кандидата",
+                    callback_data=f"{UserRole.ADMIN.value}_change_role_{telegram_id}_{UserRole.CANDIDATE.value}"
+                )
+            ])
+
+        keyboard.extend(role_buttons)
+
+        # Кнопка удаления
+        keyboard.append([
+            InlineKeyboardButton(
+                text="🗑️ Удалить пользователя",
+                callback_data=f"{UserRole.ADMIN.value}_delete_user_{telegram_id}"
+            )
+        ])
+    else:
+        keyboard.append([
+            InlineKeyboardButton(
+                text="🛡️ Супер-администратор защищен",
+                callback_data="noop"
+            )
+        ])
+
+    keyboard.append([
+        InlineKeyboardButton(
+            text="◀️ Назад к списку",
+            callback_data=f"{UserRole.ADMIN.value}_manage_users"
+        )
+    ])
+
+    return InlineKeyboardMarkup(inline_keyboard=keyboard)
+
+
+def get_confirm_user_action_keyboard(action: str, telegram_id: int, additional_data: str = "") -> InlineKeyboardMarkup:
+    """Создает клавиатуру подтверждения действия с пользователем"""
+    keyboard = [
+        [
+            InlineKeyboardButton(
+                text="✅ Подтвердить",
+                callback_data=f"{UserRole.ADMIN.value}_confirm_{action}_{telegram_id}_{additional_data}"
+            )
+        ],
+        [
+            InlineKeyboardButton(
+                text="❌ Отмена",
+                callback_data=f"{UserRole.ADMIN.value}_select_user_{telegram_id}"
+            )
+        ]
+    ]
+    return InlineKeyboardMarkup(inline_keyboard=keyboard)
+

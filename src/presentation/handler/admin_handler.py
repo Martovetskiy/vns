@@ -5,11 +5,14 @@ from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import StatesGroup, State
 
 from src.application.usecase.create_exam_variant_use_case import CreateExamVariantUseCase
+from src.application.usecase.delete_user_use_case import DeleteUserUseCase
 from src.application.usecase.generate_invite_code_use_case import GenerateInviteCodeUseCase
 from src.application.usecase.get_all_themes_use_case import GetAllThemesUseCase
 from src.application.usecase.get_all_users_use_case import GetAllUsersUseCase
 from src.application.usecase.get_theme_questions_count_use_case import GetThemeQuestionsCountUseCase
 from src.application.usecase.get_user_by_id_use_case import GetUserByIdUseCase
+from src.application.usecase.update_user_role_use_case import UpdateUserRoleUseCase
+from src.config import SUPER_ADMIN_IDS
 from src.domain.entity.user import UserRole
 from src.presentation.handler.error_handler import ErrorHandler
 from src.presentation.handler.keyboard.admin_keyboard import (
@@ -20,7 +23,10 @@ from src.presentation.handler.keyboard.admin_keyboard import (
     get_exam_confirm_keyboard,
     get_back_to_admin_menu,
     get_exam_description_keyboard,
-    get_custom_count_keyboard
+    get_custom_count_keyboard,
+    get_users_list_keyboard,
+    get_user_management_keyboard,
+    get_confirm_user_action_keyboard
 )
 
 logger = logging.getLogger(__name__)
@@ -45,6 +51,8 @@ class AssignExamStates(StatesGroup):
 class AdminHandler:
     def __init__(
             self,
+            update_user_role_use_case: UpdateUserRoleUseCase,
+            delete_user_use_case: DeleteUserUseCase,
             generate_invite_code_use_case: GenerateInviteCodeUseCase,
             get_user_by_id_use_case: GetUserByIdUseCase,
             get_all_users_use_case: GetAllUsersUseCase,
@@ -52,13 +60,23 @@ class AdminHandler:
             get_all_themes_use_case: GetAllThemesUseCase,
             get_theme_questions_count_use_case: GetThemeQuestionsCountUseCase,
     ):
+        self.update_user_role_use_case = update_user_role_use_case
+        self.delete_user_use_case = delete_user_use_case
         self.generate_invite_code_use_case = generate_invite_code_use_case
         self.get_user_by_id_use_case = get_user_by_id_use_case
         self.get_all_users_use_case = get_all_users_use_case
         self.create_exam_variant_use_case = create_exam_variant_use_case
         self.get_all_themes_use_case = get_all_themes_use_case
         self.get_theme_questions_count_use_case = get_theme_questions_count_use_case
+        # Обработчики управления пользователями
         self.router = Router()
+
+        self.router.callback_query.register(self.show_users_list, F.data == f"{UserRole.ADMIN.value}_manage_users")
+        self.router.callback_query.register(self.show_users_page, F.data.startswith(f"{UserRole.ADMIN.value}_users_page_"))
+        self.router.callback_query.register(self.show_user_details, F.data.startswith(f"{UserRole.ADMIN.value}_select_user_"))
+        self.router.callback_query.register(self.request_change_role, F.data.startswith(f"{UserRole.ADMIN.value}_change_role_"))
+        self.router.callback_query.register(self.request_delete_user, F.data.startswith(f"{UserRole.ADMIN.value}_delete_user_"))
+        self.router.callback_query.register(self.confirm_user_action, F.data.startswith(f"{UserRole.ADMIN.value}_confirm_"))
 
         logger.info("Registering AdminHandler handlers...")
         self._register_handlers()
@@ -715,20 +733,258 @@ class AdminHandler:
         selected_theme_ids = data.get("selected_theme_ids", set())
         available_themes = data.get("available_themes", [])
         selected_themes = [theme for theme in available_themes if theme.id in selected_theme_ids]
-        questions_count = data.get("questions_count", {})
+    # Обработчики управления пользователями
+    async def show_users_list(self, callback_query: types.CallbackQuery, state: FSMContext):
+        """Показывает список всех пользователей"""
+        await state.clear()
 
-        themes_info = "\n".join([
-            f"• {theme.name} ({questions_count[theme.id]} вопросов)"
-            for theme in selected_themes
-        ])
+        try:
+            users = self.get_all_users_use_case()
 
-        message = await callback_query.message.edit_text(
-            f"✅ Темы выбраны!\n\n"
-            f"📚 <b>Выбранные темы:</b>\n{themes_info}\n\n"
-            f"📊 <b>Шаг 4 из 4:</b> Выберите количество вопросов в экзамене\n\n"
-            f"Минимум: {min_questions} (по 1 из каждой темы)\n"
-            f"Максимум: {max_questions} (все вопросы из всех тем)",
-            reply_markup=get_question_count_keyboard(min_questions, max_questions)
-        )
-        await state.update_data(last_bot_message_id=message.message_id)
-        await callback_query.answer()
+            if not users:
+                await callback_query.message.edit_text(
+                    "❌ В системе пока нет пользователей.",
+                    reply_markup=get_admin_main_menu()
+                )
+                await callback_query.answer()
+                return
+
+            # Сортируем пользователей: сначала администраторы, потом работники, потом кандидаты
+            role_order = {UserRole.ADMIN: 0, UserRole.EMPLOYEE: 1, UserRole.CANDIDATE: 2}
+            users_sorted = sorted(users, key=lambda u: (role_order.get(u.role, 3), u.name))
+
+            await callback_query.message.edit_text(
+                f"👥 <b>УПРАВЛЕНИЕ ПОЛЬЗОВАТЕЛЯМИ</b>\n\n"
+                f"Всего пользователей: {len(users_sorted)}\n\n"
+                f"Выберите пользователя для управления:\n"
+                f"🛡️ - Супер-администратор (защищен от изменений)",
+                reply_markup=get_users_list_keyboard(users_sorted, page=0)
+            )
+            await callback_query.answer()
+        except Exception as e:
+            error_message = ErrorHandler.format_error_for_user(e, UserRole.ADMIN)
+            await callback_query.message.edit_text(
+                error_message,
+                reply_markup=get_admin_main_menu()
+            )
+            await callback_query.answer()
+
+    async def show_users_page(self, callback_query: types.CallbackQuery, state: FSMContext):
+        """Показывает определенную страницу списка пользователей"""
+        page = int(callback_query.data.split("_")[-1])
+
+        try:
+            users = self.get_all_users_use_case()
+            role_order = {UserRole.ADMIN: 0, UserRole.EMPLOYEE: 1, UserRole.CANDIDATE: 2}
+            users_sorted = sorted(users, key=lambda u: (role_order.get(u.role, 3), u.name))
+
+            await callback_query.message.edit_text(
+                f"👥 <b>УПРАВЛЕНИЕ ПОЛЬЗОВАТЕЛЯМИ</b>\n\n"
+                f"Всего пользователей: {len(users_sorted)}\n\n"
+                f"Выберите пользователя для управления:\n"
+                f"🛡️ - Супер-администратор (защищен от изменений)",
+                reply_markup=get_users_list_keyboard(users_sorted, page=page)
+            )
+            await callback_query.answer()
+        except Exception as e:
+            error_message = ErrorHandler.format_error_for_user(e, UserRole.ADMIN)
+            await callback_query.message.edit_text(
+                error_message,
+                reply_markup=get_admin_main_menu()
+            )
+            await callback_query.answer()
+
+    async def show_user_details(self, callback_query: types.CallbackQuery, state: FSMContext):
+        """Показывает детали конкретного пользователя"""
+        telegram_id = int(callback_query.data.split("_")[-1])
+
+        try:
+            user = self.get_user_by_id_use_case(telegram_id)
+
+            if user is None:
+                await callback_query.answer("❌ Пользователь не найден", show_alert=True)
+                return
+
+            # Определяем роль на русском
+            role_names = {
+                UserRole.ADMIN: "👑 Администратор",
+                UserRole.EMPLOYEE: "👔 Работник",
+                UserRole.CANDIDATE: "👤 Кандидат"
+            }
+
+            is_super_admin = telegram_id in SUPER_ADMIN_IDS
+            super_admin_text = "\n🛡️ <b>Статус:</b> Супер-администратор (защищен от изменений)\n" if is_super_admin else ""
+
+            await callback_query.message.edit_text(
+                f"👤 <b>ИНФОРМАЦИЯ О ПОЛЬЗОВАТЕЛЕ</b>\n\n"
+                f"<b>Имя:</b> {user.name}\n"
+                f"<b>Telegram ID:</b> <code>{user.telegram_id}</code>\n"
+                f"<b>Роль:</b> {role_names.get(user.role, user.role.value)}\n"
+                f"{super_admin_text}"
+                f"<b>Создан:</b> {user.created_at.strftime('%d.%m.%Y %H:%M')}\n"
+                f"<b>Активен до:</b> {user.active_until.strftime('%d.%m.%Y %H:%M')}\n\n"
+                f"Выберите действие:",
+                reply_markup=get_user_management_keyboard(telegram_id, user.role)
+            )
+            await callback_query.answer()
+        except Exception as e:
+            error_message = ErrorHandler.format_error_for_user(e, UserRole.ADMIN)
+            await callback_query.message.edit_text(
+                error_message,
+                reply_markup=get_admin_main_menu()
+            )
+            await callback_query.answer()
+
+    async def request_change_role(self, callback_query: types.CallbackQuery, state: FSMContext):
+        """Запрашивает подтверждение смены роли пользователя"""
+        parts = callback_query.data.split("_")
+        telegram_id = int(parts[3])
+        new_role = UserRole(parts[4])
+
+        try:
+            user = self.get_user_by_id_use_case(telegram_id)
+
+            if user is None:
+                await callback_query.answer("❌ Пользователь не найден", show_alert=True)
+                return
+
+            # Проверка на супер-админа
+            if telegram_id in SUPER_ADMIN_IDS:
+                await callback_query.answer("❌ Невозможно изменить роль супер-администратора!", show_alert=True)
+                return
+
+            role_names = {
+                UserRole.ADMIN: "Администратор 👑",
+                UserRole.EMPLOYEE: "Работник 👔",
+                UserRole.CANDIDATE: "Кандидат 👤"
+            }
+
+            current_role_name = role_names.get(user.role, user.role.value)
+            new_role_name = role_names.get(new_role, new_role.value)
+
+            await callback_query.message.edit_text(
+                f"⚠️ <b>ПОДТВЕРЖДЕНИЕ ИЗМЕНЕНИЯ РОЛИ</b>\n\n"
+                f"<b>Пользователь:</b> {user.name}\n"
+                f"<b>Текущая роль:</b> {current_role_name}\n"
+                f"<b>Новая роль:</b> {new_role_name}\n\n"
+                f"Вы уверены?",
+                reply_markup=get_confirm_user_action_keyboard("change_role", telegram_id, new_role.value)
+            )
+            await callback_query.answer()
+        except Exception as e:
+            error_message = ErrorHandler.format_error_for_user(e, UserRole.ADMIN)
+            await callback_query.message.edit_text(
+                error_message,
+                reply_markup=get_admin_main_menu()
+            )
+            await callback_query.answer()
+
+    async def request_delete_user(self, callback_query: types.CallbackQuery, state: FSMContext):
+        """Запрашивает подтверждение удаления пользователя"""
+        telegram_id = int(callback_query.data.split("_")[-1])
+
+        try:
+            user = self.get_user_by_id_use_case(telegram_id)
+
+            if user is None:
+                await callback_query.answer("❌ Пользователь не найден", show_alert=True)
+                return
+
+            # Проверка на супер-админа
+            if telegram_id in SUPER_ADMIN_IDS:
+                await callback_query.answer("❌ Невозможно удалить супер-администратора!", show_alert=True)
+                return
+
+            role_names = {
+                UserRole.ADMIN: "Администратор 👑",
+                UserRole.EMPLOYEE: "Работник 👔",
+                UserRole.CANDIDATE: "Кандидат 👤"
+            }
+
+            await callback_query.message.edit_text(
+                f"⚠️ <b>ПОДТВЕРЖДЕНИЕ УДАЛЕНИЯ ПОЛЬЗОВАТЕЛЯ</b>\n\n"
+                f"<b>Пользователь:</b> {user.name}\n"
+                f"<b>Telegram ID:</b> <code>{user.telegram_id}</code>\n"
+                f"<b>Роль:</b> {role_names.get(user.role, user.role.value)}\n\n"
+                f"❗️ <b>ВНИМАНИЕ!</b> Это действие нельзя отменить!\n"
+                f"Все данные пользователя будут удалены.\n\n"
+                f"Вы уверены?",
+                reply_markup=get_confirm_user_action_keyboard("delete_user", telegram_id)
+            )
+            await callback_query.answer()
+        except Exception as e:
+            error_message = ErrorHandler.format_error_for_user(e, UserRole.ADMIN)
+            await callback_query.message.edit_text(
+                error_message,
+                reply_markup=get_admin_main_menu()
+            )
+            await callback_query.answer()
+
+    async def confirm_user_action(self, callback_query: types.CallbackQuery, state: FSMContext):
+        """Подтверждает и выполняет действие с пользователем"""
+        parts = callback_query.data.split("_")
+        action = parts[2]  # change_role или delete_user
+
+        if action == "change" and parts[3] == "role":
+            # Обрабатываем изменение роли
+            telegram_id = int(parts[4])
+            new_role = UserRole(parts[5]) if len(parts) > 5 else None
+
+            if new_role is None:
+                await callback_query.answer("❌ Ошибка: не указана новая роль", show_alert=True)
+                return
+
+            try:
+                updated_user = self.update_user_role_use_case(telegram_id, new_role)
+
+                role_names = {
+                    UserRole.ADMIN: "Администратор 👑",
+                    UserRole.EMPLOYEE: "Работник 👔",
+                    UserRole.CANDIDATE: "Кандидат 👤"
+                }
+
+                await callback_query.message.edit_text(
+                    f"✅ <b>РОЛЬ УСПЕШНО ИЗМЕНЕНА</b>\n\n"
+                    f"<b>Пользователь:</b> {updated_user.name}\n"
+                    f"<b>Новая роль:</b> {role_names.get(new_role, new_role.value)}\n\n"
+                    f"Изменения вступили в силу.",
+                    reply_markup=get_user_management_keyboard(telegram_id, new_role)
+                )
+                await callback_query.answer("✅ Роль изменена!")
+            except Exception as e:
+                error_message = ErrorHandler.format_error_for_user(e, UserRole.ADMIN)
+                await callback_query.message.edit_text(
+                    f"❌ <b>ОШИБКА ПРИ ИЗМЕНЕНИИ РОЛИ</b>\n\n{error_message}",
+                    reply_markup=get_admin_main_menu()
+                )
+                await callback_query.answer()
+
+        elif action == "delete" and parts[3] == "user":
+            # Обрабатываем удаление пользователя
+            telegram_id = int(parts[4])
+
+            try:
+                user = self.get_user_by_id_use_case(telegram_id)
+                if user:
+                    user_name = user.name
+                    self.delete_user_use_case(telegram_id)
+
+                    await callback_query.message.edit_text(
+                        f"✅ <b>ПОЛЬЗОВАТЕЛЬ УСПЕШНО УДАЛЕН</b>\n\n"
+                        f"<b>Имя:</b> {user_name}\n"
+                        f"<b>Telegram ID:</b> <code>{telegram_id}</code>\n\n"
+                        f"Все данные пользователя были удалены из системы.",
+                        reply_markup=get_back_to_admin_menu()
+                    )
+                    await callback_query.answer("✅ Пользователь удален!")
+                else:
+                    await callback_query.answer("❌ Пользователь не найден", show_alert=True)
+            except Exception as e:
+                error_message = ErrorHandler.format_error_for_user(e, UserRole.ADMIN)
+                await callback_query.message.edit_text(
+                    f"❌ <b>ОШИБКА ПРИ УДАЛЕНИИ ПОЛЬЗОВАТЕЛЯ</b>\n\n{error_message}",
+                    reply_markup=get_admin_main_menu()
+                )
+                await callback_query.answer()
+        else:
+            await callback_query.answer("❌ Неизвестное действие", show_alert=True)

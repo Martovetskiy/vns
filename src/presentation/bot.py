@@ -5,12 +5,14 @@ from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 
 from src.application.usecase.create_exam_variant_use_case import CreateExamVariantUseCase
+from src.application.usecase.delete_user_use_case import DeleteUserUseCase
 from src.application.usecase.generate_invite_code_use_case import GenerateInviteCodeUseCase
 from src.application.usecase.get_all_themes_use_case import GetAllThemesUseCase
 from src.application.usecase.get_theme_questions_count_use_case import GetThemeQuestionsCountUseCase
 from src.application.usecase.get_user_by_id_use_case import GetUserByIdUseCase
 from src.application.usecase.register_user_use_case import RegisterUserUseCase
 from src.application.usecase.get_all_users_use_case import GetAllUsersUseCase
+from src.application.usecase.update_user_role_use_case import UpdateUserRoleUseCase
 from src.config import DATABASE_URL, BOT_TOKEN
 from src.infrastructure.persistance.database import Database
 from src.infrastructure.persistance.repository.sqlalchemy_exam_variant_repository import SQLAlchemyExamVariantRepository
@@ -72,14 +74,24 @@ async def start_bot():
         theme_repository=theme_repository
     )
 
+    update_user_role_use_case = UpdateUserRoleUseCase(
+        user_repository=user_repository
+    )
+
+    delete_user_use_case = DeleteUserUseCase(
+        user_repository=user_repository
+    )
+
     # Handlers
     admin_handler = AdminHandler(
-        generate_invite_code_use_case,
-        get_user_by_id_use_case,
-        get_all_users_use_case,
-        create_exam_variant_use_case,
-        get_all_themes_use_case,
-        get_theme_questions_count_use_case,
+        generate_invite_code_use_case=generate_invite_code_use_case,
+        get_user_by_id_use_case=get_user_by_id_use_case,
+        get_all_users_use_case=get_all_users_use_case,
+        create_exam_variant_use_case=create_exam_variant_use_case,
+        get_all_themes_use_case=get_all_themes_use_case,
+        get_theme_questions_count_use_case=get_theme_questions_count_use_case,
+        update_user_role_use_case=update_user_role_use_case,
+        delete_user_use_case=delete_user_use_case,
     )
     shared_handler = SharedHandler(
         register_user_use_case,
