@@ -129,6 +129,7 @@ class AdminHandler:
         self.router.callback_query.register(self.start_create_exam, F.data == f"{UserRole.ADMIN.value}_create_exam")
         self.router.message.register(self.process_exam_name, CreateExamStates.waiting_for_name)
         self.router.message.register(self.process_exam_description, CreateExamStates.waiting_for_description)
+        self.router.callback_query.register(self.show_themes_page, F.data.startswith(f"{UserRole.ADMIN.value}_themes_page_"))
         self.router.callback_query.register(self.toggle_theme_selection, F.data.startswith(f"{UserRole.ADMIN.value}_toggle_theme_"))
         self.router.callback_query.register(self.themes_selected, F.data == f"{UserRole.ADMIN.value}_exam_themes_selected")
         self.router.callback_query.register(self.select_question_count, F.data.startswith(f"{UserRole.ADMIN.value}_exam_questions_"))
@@ -326,7 +327,7 @@ class AdminHandler:
                 await state.clear()
                 return
 
-            await state.update_data(available_themes=themes, selected_theme_ids=set())
+            await state.update_data(available_themes=themes, selected_theme_ids=set(), themes_page=0)
 
             data = await state.get_data()
             last_bot_message_id = data.get("last_bot_message_id")
@@ -340,7 +341,7 @@ class AdminHandler:
                         text="✅ Описание сохранено!\n\n"
                              "📚 <b>Шаг 3 из 4:</b> Выберите темы для экзамена\n\n"
                              "Нажмите на темы, которые хотите включить в экзамен:",
-                        reply_markup=get_themes_selection_keyboard(themes, set())
+                        reply_markup=get_themes_selection_keyboard(themes, set(), page=0)
                     )
                     await state.update_data(last_bot_message_id=new_message.message_id)
                 except Exception:
@@ -348,7 +349,7 @@ class AdminHandler:
                         "✅ Описание сохранено!\n\n"
                         "📚 <b>Шаг 3 из 4:</b> Выберите темы для экзамена\n\n"
                         "Нажмите на темы, которые хотите включить в экзамен:",
-                        reply_markup=get_themes_selection_keyboard(themes, set())
+                        reply_markup=get_themes_selection_keyboard(themes, set(), page=0)
                     )
                     await state.update_data(last_bot_message_id=new_message.message_id)
             else:
@@ -356,7 +357,7 @@ class AdminHandler:
                     "✅ Описание сохранено!\n\n"
                     "📚 <b>Шаг 3 из 4:</b> Выберите темы для экзамена\n\n"
                     "Нажмите на темы, которые хотите включить в экзамен:",
-                    reply_markup=get_themes_selection_keyboard(themes, set())
+                    reply_markup=get_themes_selection_keyboard(themes, set(), page=0)
                 )
                 await state.update_data(last_bot_message_id=new_message.message_id)
         except Exception as e:
@@ -391,6 +392,7 @@ class AdminHandler:
         data = await state.get_data()
         selected_theme_ids = data.get("selected_theme_ids", set())
         available_themes = data.get("available_themes", [])
+        current_page = data.get("themes_page", 0)
 
         # Переключаем выбор
         if theme_id in selected_theme_ids:
@@ -400,14 +402,43 @@ class AdminHandler:
 
         await state.update_data(selected_theme_ids=selected_theme_ids)
 
+        # Обновляем клавиатуру с текущей страницей
+        try:
+            await callback_query.message.edit_text(
+                "✅ Описание сохранено!\n\n"
+                "📚 <b>Шаг 3 из 4:</b> Выберите темы для экзамена\n\n"
+                "Нажмите на темы, которые хотите включить в экзамен:",
+                reply_markup=get_themes_selection_keyboard(available_themes, selected_theme_ids, page=current_page)
+            )
+        except Exception:
+            # Если не удалось обновить, просто отвечаем на callback
+            pass
+
+        await callback_query.answer()
+
+    async def show_themes_page(self, callback_query: types.CallbackQuery, state: FSMContext):
+        """Обрабатывает навигацию по страницам тем"""
+        page = int(callback_query.data.split("_")[-1])
+
+        data = await state.get_data()
+        selected_theme_ids = data.get("selected_theme_ids", set())
+        available_themes = data.get("available_themes", [])
+
+        # Сохраняем текущую страницу
+        await state.update_data(themes_page=page)
+
         # Обновляем клавиатуру
-        message = await callback_query.message.edit_text(
-            "✅ Описание сохранено!\n\n"
-            "📚 <b>Шаг 3 из 4:</b> Выберите темы для экзамена\n\n"
-            "Нажмите на темы, которые хотите включить в экзамен:",
-            reply_markup=get_themes_selection_keyboard(available_themes, selected_theme_ids)
-        )
-        await state.update_data(last_bot_message_id=message.message_id)
+        try:
+            await callback_query.message.edit_text(
+                "✅ Описание сохранено!\n\n"
+                "📚 <b>Шаг 3 из 4:</b> Выберите темы для экзамена\n\n"
+                "Нажмите на темы, которые хотите включить в экзамен:",
+                reply_markup=get_themes_selection_keyboard(available_themes, selected_theme_ids, page=page)
+            )
+        except Exception:
+            # Если не удалось обновить, просто отвечаем на callback
+            pass
+
         await callback_query.answer()
 
     async def themes_selected(self, callback_query: types.CallbackQuery, state: FSMContext):
@@ -749,12 +780,13 @@ class AdminHandler:
         data = await state.get_data()
         available_themes = data.get("available_themes", [])
         selected_theme_ids = data.get("selected_theme_ids", set())
+        current_page = data.get("themes_page", 0)
 
         message = await callback_query.message.edit_text(
             "✅ Описание сохранено!\n\n"
             "📚 <b>Шаг 3 из 4:</b> Выберите темы для экзамена\n\n"
             "Нажмите на темы, которые хотите включить в экзамен:",
-            reply_markup=get_themes_selection_keyboard(available_themes, selected_theme_ids)
+            reply_markup=get_themes_selection_keyboard(available_themes, selected_theme_ids, page=current_page)
         )
         await state.update_data(last_bot_message_id=message.message_id)
         await callback_query.answer()

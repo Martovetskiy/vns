@@ -110,14 +110,26 @@ def get_exam_description_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=keyboard)
 
 
-def get_themes_selection_keyboard(themes: list, selected_theme_ids: set[int] = None) -> InlineKeyboardMarkup:
-    """Создает клавиатуру для выбора тем с чекбоксами"""
+def get_themes_selection_keyboard(themes: list, selected_theme_ids: set[int] = None, page: int = 0, page_size: int = 10) -> InlineKeyboardMarkup:
+    """Создает клавиатуру для выбора тем с чекбоксами и пагинацией"""
     if selected_theme_ids is None:
         selected_theme_ids = set()
 
     keyboard = []
+    
+    # Вычисляем общее количество страниц
+    total_pages = (len(themes) + page_size - 1) // page_size
+    
+    # Ограничиваем номер страницы
+    page = max(0, min(page, total_pages - 1))
+    
+    # Получаем темы для текущей страницы
+    start_idx = page * page_size
+    end_idx = min(start_idx + page_size, len(themes))
+    page_themes = themes[start_idx:end_idx]
 
-    for theme in themes:
+    # Добавляем темы текущей страницы
+    for theme in page_themes:
         is_selected = theme.id in selected_theme_ids
         checkbox = "☑️" if is_selected else "⬜️"
         keyboard.append([
@@ -126,6 +138,38 @@ def get_themes_selection_keyboard(themes: list, selected_theme_ids: set[int] = N
                 callback_data=f"{UserRole.ADMIN.value}_toggle_theme_{theme.id}"
             )
         ])
+
+    # Добавляем кнопки навигации по страницам (если страниц больше одной)
+    if total_pages > 1:
+        nav_buttons = []
+        
+        # Кнопка "Назад"
+        if page > 0:
+            nav_buttons.append(
+                InlineKeyboardButton(
+                    text="◀️ Назад",
+                    callback_data=f"{UserRole.ADMIN.value}_themes_page_{page - 1}"
+                )
+            )
+        
+        # Индикатор страницы
+        nav_buttons.append(
+            InlineKeyboardButton(
+                text=f"· {page + 1}/{total_pages} ·",
+                callback_data="noop"
+            )
+        )
+        
+        # Кнопка "Вперед"
+        if page < total_pages - 1:
+            nav_buttons.append(
+                InlineKeyboardButton(
+                    text="Вперед ▶️",
+                    callback_data=f"{UserRole.ADMIN.value}_themes_page_{page + 1}"
+                )
+            )
+        
+        keyboard.append(nav_buttons)
 
     # Кнопка "Далее" активна только если выбрана хотя бы одна тема
     if selected_theme_ids:
