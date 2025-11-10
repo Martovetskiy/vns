@@ -20,7 +20,9 @@ from src.presentation.handler.keyboard.employee_keyboard import (
     get_employee_exams_list_keyboard,
     get_employee_exam_details_keyboard,
     get_exam_question_keyboard,
-    get_exam_completion_keyboard
+    get_exam_completion_keyboard,
+    get_employee_all_exams_keyboard,
+    get_employee_free_exam_details_keyboard
 )
 from src.presentation.handler.error_handler import ErrorHandler
 
@@ -34,6 +36,7 @@ class EmployeeHandler:
             get_user_exam_assignments_use_case: GetUserExamAssignmentsUseCase,
             get_exam_assignment_by_id_use_case: GetExamAssignmentByIdUseCase,
             get_all_exam_variants_use_case: GetAllExamVariantsUseCase,
+            self_assign_exam_use_case,
             start_exam_use_case: StartExamUseCase,
             get_active_exam_session_use_case: GetActiveExamSessionUseCase,
             get_current_exam_question_use_case: GetCurrentExamQuestionUseCase,
@@ -46,6 +49,7 @@ class EmployeeHandler:
         self.get_user_exam_assignments_use_case = get_user_exam_assignments_use_case
         self.get_exam_assignment_by_id_use_case = get_exam_assignment_by_id_use_case
         self.get_all_exam_variants_use_case = get_all_exam_variants_use_case
+        self.self_assign_exam_use_case = self_assign_exam_use_case
         self.start_exam_use_case = start_exam_use_case
         self.get_active_exam_session_use_case = get_active_exam_session_use_case
         self.get_current_exam_question_use_case = get_current_exam_question_use_case
@@ -67,6 +71,10 @@ class EmployeeHandler:
         self.router.callback_query.register(self.show_my_exams, F.data == f"{UserRole.EMPLOYEE.value}_my_exams")
         self.router.callback_query.register(self.show_exams_page, F.data.startswith(f"{UserRole.EMPLOYEE.value}_exams_page_"))
         self.router.callback_query.register(self.show_exam_details, F.data.startswith(f"{UserRole.EMPLOYEE.value}_exam_details_"))
+        self.router.callback_query.register(self.show_all_exams, F.data == f"{UserRole.EMPLOYEE.value}_all_exams")
+        self.router.callback_query.register(self.show_all_exams_page, F.data.startswith(f"{UserRole.EMPLOYEE.value}_all_exams_page_"))
+        self.router.callback_query.register(self.show_free_exam_details, F.data.startswith(f"{UserRole.EMPLOYEE.value}_free_exam_details_"))
+        self.router.callback_query.register(self.start_free_exam, F.data.startswith(f"{UserRole.EMPLOYEE.value}_start_free_exam_"))
         self.router.callback_query.register(self.start_exam, F.data.startswith(f"{UserRole.EMPLOYEE.value}_start_exam_"))
         self.router.callback_query.register(self.continue_exam, F.data.startswith(f"{UserRole.EMPLOYEE.value}_continue_exam_"))
         self.router.callback_query.register(self.show_exam_question, F.data.startswith(f"{UserRole.EMPLOYEE.value}_exam_question_"))
@@ -122,9 +130,9 @@ class EmployeeHandler:
 
             if not assignments:
                 await callback_query.message.edit_text(
-                    "📋 <b>МОИ ЭКЗАМЕНЫ</b>\n\n"
+                    "📋 <b>МОИ НАЗНАЧЕНИЯ</b>\n\n"
                     "У вас пока нет назначенных экзаменов.\n"
-                    "Ожидайте назначения от администратора.",
+                    "Вы можете выбрать экзамен из раздела \"Все экзамены\".",
                     reply_markup=get_back_to_employee_menu()
                 )
                 await callback_query.answer()
@@ -134,7 +142,7 @@ class EmployeeHandler:
             assignments_sorted = sorted(assignments, key=lambda a: a.assigned_at, reverse=True)
 
             await callback_query.message.edit_text(
-                f"📋 <b>МОИ ЭКЗАМЕНЫ</b>\n\n"
+                f"📋 <b>МОИ НАЗНАЧЕНИЯ</b>\n\n"
                 f"Всего назначено: {len(assignments_sorted)}\n\n"
                 f"⏳ - Ожидает выполнения\n"
                 f"▶️ - В процессе\n"
@@ -151,6 +159,125 @@ class EmployeeHandler:
                 reply_markup=get_employee_main_menu()
             )
             await callback_query.answer()
+
+    async def show_all_exams(self, callback_query: types.CallbackQuery):
+        """Показывает список всех доступных экзаменов"""
+        try:
+            exams = self.get_all_exam_variants_use_case()
+
+            if not exams:
+                await callback_query.message.edit_text(
+                    "📚 <b>ВСЕ ЭКЗАМЕНЫ</b>\n\n"
+                    "Нет доступных экзаменов.",
+                    reply_markup=get_back_to_employee_menu()
+                )
+                await callback_query.answer()
+                return
+
+            # Сортируем по имени
+            exams_sorted = sorted(exams, key=lambda e: e.name)
+
+            await callback_query.message.edit_text(
+                f"📚 <b>ВСЕ ЭКЗАМЕНЫ</b>\n\n"
+                f"Доступно экзаменов: {len(exams_sorted)}\n\n"
+                f"Выберите экзамен для прохождения:",
+                reply_markup=get_employee_all_exams_keyboard(exams_sorted, page=0)
+            )
+            await callback_query.answer()
+        except Exception as e:
+            error_message = ErrorHandler.format_error_for_user(e, UserRole.EMPLOYEE)
+            await callback_query.message.edit_text(
+                error_message,
+                reply_markup=get_employee_main_menu()
+            )
+            await callback_query.answer()
+
+    async def show_all_exams_page(self, callback_query: types.CallbackQuery):
+        """Показывает определенную страницу списка всех экзаменов"""
+        page = int(callback_query.data.split("_")[-1])
+
+        try:
+            exams = self.get_all_exam_variants_use_case()
+            exams_sorted = sorted(exams, key=lambda e: e.name)
+
+            await callback_query.message.edit_text(
+                f"📚 <b>ВСЕ ЭКЗАМЕНЫ</b>\n\n"
+                f"Доступно экзаменов: {len(exams_sorted)}\n\n"
+                f"Выберите экзамен для прохождения:",
+                reply_markup=get_employee_all_exams_keyboard(exams_sorted, page=page)
+            )
+            await callback_query.answer()
+        except Exception as e:
+            error_message = ErrorHandler.format_error_for_user(e, UserRole.EMPLOYEE)
+            await callback_query.message.edit_text(
+                error_message,
+                reply_markup=get_employee_main_menu()
+            )
+            await callback_query.answer()
+
+    async def show_free_exam_details(self, callback_query: types.CallbackQuery):
+        """Показывает детальную информацию о свободном экзамене"""
+        exam_id = int(callback_query.data.split("_")[-1])
+
+        try:
+            exams = self.get_all_exam_variants_use_case()
+            exam = next((e for e in exams if e.id == exam_id), None)
+
+            if exam is None:
+                await callback_query.answer("❌ Экзамен не найден", show_alert=True)
+                return
+
+            # Получаем темы
+            themes_text = ""
+            if hasattr(exam, 'themes') and exam.themes:
+                themes_text = "\n<b>Темы:</b>\n"
+                for theme in exam.themes[:5]:  # Показываем первые 5 тем
+                    themes_text += f"• {theme.name}\n"
+                if len(exam.themes) > 5:
+                    themes_text += f"• ... и еще {len(exam.themes) - 5}\n"
+
+            await callback_query.message.edit_text(
+                f"📝 <b>ДЕТАЛИ ЭКЗАМЕНА</b>\n\n"
+                f"<b>Название:</b> {exam.name}\n"
+                f"<b>Описание:</b> {exam.description or 'Не указано'}\n"
+                f"<b>Количество вопросов:</b> {exam.total_questions}\n"
+                f"{themes_text}\n"
+                f"Нажмите \"Начать экзамен\", чтобы пройти тестирование.",
+                reply_markup=get_employee_free_exam_details_keyboard(exam_id)
+            )
+            await callback_query.answer()
+        except Exception as e:
+            error_message = ErrorHandler.format_error_for_user(e, UserRole.EMPLOYEE)
+            await callback_query.message.edit_text(
+                error_message,
+                reply_markup=get_employee_main_menu()
+            )
+            await callback_query.answer()
+
+    async def start_free_exam(self, callback_query: types.CallbackQuery):
+        """Начать свободный экзамен (создать назначение и начать)"""
+        exam_id = int(callback_query.data.split("_")[-1])
+
+        try:
+            # Создаем назначение для работника
+            assignment = self.self_assign_exam_use_case(exam_id, callback_query.from_user.id)
+
+            # Начинаем экзамен
+            session = self.start_exam_use_case(assignment.id, callback_query.from_user.id)
+
+            await callback_query.answer("✅ Экзамен начат!", show_alert=True)
+
+            # Показываем первый вопрос
+            await self._show_question(callback_query.message, session.id, 0)
+
+        except Exception as e:
+            logger.error(f"Error starting free exam: {e}")
+            error_message = ErrorHandler.format_error_for_user(e, UserRole.EMPLOYEE)
+            await callback_query.message.edit_text(
+                error_message,
+                reply_markup=get_employee_main_menu()
+            )
+            await callback_query.answer("❌ Ошибка!", show_alert=True)
 
     async def show_exams_page(self, callback_query: types.CallbackQuery):
         """Показывает определенную страницу списка экзаменов"""

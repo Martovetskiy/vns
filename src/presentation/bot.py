@@ -5,6 +5,7 @@ from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 
 from src.application.usecase.assign_exam_use_case import AssignExamUseCase
+from src.application.usecase.self_assign_exam_use_case import SelfAssignExamUseCase
 from src.application.usecase.create_exam_variant_use_case import CreateExamVariantUseCase
 from src.application.usecase.delete_user_use_case import DeleteUserUseCase
 from src.application.usecase.generate_invite_code_use_case import GenerateInviteCodeUseCase
@@ -114,6 +115,12 @@ async def start_bot():
         user_repository=user_repository
     )
 
+    self_assign_exam_use_case = SelfAssignExamUseCase(
+        exam_assignment_repository=exam_assignment_repository,
+        exam_variant_repository=exam_variant_repository,
+        user_repository=user_repository
+    )
+
     get_user_exam_assignments_use_case = GetUserExamAssignmentsUseCase(
         exam_assignment_repository=exam_assignment_repository
     )
@@ -194,6 +201,7 @@ async def start_bot():
         get_user_exam_assignments_use_case=get_user_exam_assignments_use_case,
         get_exam_assignment_by_id_use_case=get_exam_assignment_by_id_use_case,
         get_all_exam_variants_use_case=get_all_exam_variants_use_case,
+        self_assign_exam_use_case=self_assign_exam_use_case,
         start_exam_use_case=start_exam_use_case,
         get_active_exam_session_use_case=get_active_exam_session_use_case,
         get_current_exam_question_use_case=get_current_exam_question_use_case,

@@ -105,10 +105,10 @@ class GetAssignmentDetailsUseCase:
 
                         question_details.append({
                             'question_order': sq.question_order + 1,
-                            'question_text': question.text,
+                            'question_text': question.content,
                             'theme': question.theme.name if hasattr(question, 'theme') and question.theme else 'Неизвестная тема',
-                            'selected_answer': selected_answer.text if selected_answer else 'Пропущен',
-                            'correct_answer': correct_answer.text if correct_answer else 'N/A',
+                            'selected_answer': selected_answer.content if selected_answer else 'Пропущен',
+                            'correct_answer': correct_answer.content if correct_answer else 'N/A',
                             'is_correct': user_answer.is_correct,
                             'time_spent': user_answer.time_spent_seconds,
                             'answered_at': user_answer.answered_at

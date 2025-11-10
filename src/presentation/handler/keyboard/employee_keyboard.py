@@ -11,8 +11,14 @@ def get_employee_main_menu() -> InlineKeyboardMarkup:
     keyboard = [
         [
             InlineKeyboardButton(
-                text="📋 Мои экзамены",
+                text="📋 Мои назначения",
                 callback_data=f"{UserRole.EMPLOYEE.value}_my_exams"
+            )
+        ],
+        [
+            InlineKeyboardButton(
+                text="📚 Все экзамены",
+                callback_data=f"{UserRole.EMPLOYEE.value}_all_exams"
             )
         ],
         [
@@ -132,3 +138,67 @@ def get_employee_notification_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=keyboard)
 
 
+def get_employee_all_exams_keyboard(exams: list, page: int = 0, items_per_page: int = 5) -> InlineKeyboardMarkup:
+    """Создает клавиатуру со списком всех доступных экзаменов для работника"""
+    keyboard = []
+
+    # Вычисляем диапазон для текущей страницы
+    start_idx = page * items_per_page
+    end_idx = start_idx + items_per_page
+    page_exams = exams[start_idx:end_idx]
+
+    for exam in page_exams:
+        keyboard.append([
+            InlineKeyboardButton(
+                text=f"📝 {exam.name}",
+                callback_data=f"{UserRole.EMPLOYEE.value}_free_exam_details_{exam.id}"
+            )
+        ])
+
+    # Кнопки навигации
+    nav_buttons = []
+    if page > 0:
+        nav_buttons.append(
+            InlineKeyboardButton(
+                text="⬅️ Назад",
+                callback_data=f"{UserRole.EMPLOYEE.value}_all_exams_page_{page - 1}"
+            )
+        )
+    if end_idx < len(exams):
+        nav_buttons.append(
+            InlineKeyboardButton(
+                text="➡️ Далее",
+                callback_data=f"{UserRole.EMPLOYEE.value}_all_exams_page_{page + 1}"
+            )
+        )
+
+    if nav_buttons:
+        keyboard.append(nav_buttons)
+
+    keyboard.append([
+        InlineKeyboardButton(
+            text="◀️ Назад в меню",
+            callback_data=f"{UserRole.EMPLOYEE.value}_main_menu"
+        )
+    ])
+
+    return InlineKeyboardMarkup(inline_keyboard=keyboard)
+
+
+def get_employee_free_exam_details_keyboard(exam_id: int) -> InlineKeyboardMarkup:
+    """Создает клавиатуру для детальной информации о свободном экзамене"""
+    keyboard = [
+        [
+            InlineKeyboardButton(
+                text="▶️ Начать экзамен",
+                callback_data=f"{UserRole.EMPLOYEE.value}_start_free_exam_{exam_id}"
+            )
+        ],
+        [
+            InlineKeyboardButton(
+                text="◀️ Назад к списку",
+                callback_data=f"{UserRole.EMPLOYEE.value}_all_exams"
+            )
+        ]
+    ]
+    return InlineKeyboardMarkup(inline_keyboard=keyboard)
