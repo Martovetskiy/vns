@@ -14,6 +14,8 @@ from src.application.usecase.get_all_users_use_case import GetAllUsersUseCase
 from src.application.usecase.get_theme_questions_count_use_case import GetThemeQuestionsCountUseCase
 from src.application.usecase.get_user_by_id_use_case import GetUserByIdUseCase
 from src.application.usecase.update_user_role_use_case import UpdateUserRoleUseCase
+from src.application.usecase.get_user_statistics_use_case import GetUserStatisticsUseCase
+from src.application.usecase.get_assignment_details_use_case import GetAssignmentDetailsUseCase
 from src.config import SUPER_ADMIN_IDS
 from src.domain.entity.user import UserRole
 from src.presentation.handler.error_handler import ErrorHandler
@@ -33,7 +35,9 @@ from src.presentation.handler.keyboard.admin_keyboard import (
     get_candidates_list_keyboard,
     get_exam_assignment_confirm_keyboard,
     get_exam_deadline_keyboard,
-    get_back_to_deadline_keyboard
+    get_back_to_deadline_keyboard,
+    get_user_statistics_keyboard,
+    get_assignment_details_keyboard
 )
 from src.presentation.handler.keyboard.candidate_keyboard import get_notification_keyboard
 from src.presentation.handler.keyboard.employee_keyboard import get_employee_notification_keyboard
@@ -72,6 +76,8 @@ class AdminHandler:
             get_theme_questions_count_use_case: GetThemeQuestionsCountUseCase,
             get_all_exam_variants_use_case: GetAllExamVariantsUseCase,
             assign_exam_use_case: AssignExamUseCase,
+            get_assignment_details_use_case: GetAssignmentDetailsUseCase,
+            get_user_statistics_use_case: GetUserStatisticsUseCase,
     ):
         self.update_user_role_use_case = update_user_role_use_case
         self.delete_user_use_case = delete_user_use_case
@@ -83,16 +89,8 @@ class AdminHandler:
         self.get_theme_questions_count_use_case = get_theme_questions_count_use_case
         self.get_all_exam_variants_use_case = get_all_exam_variants_use_case
         self.assign_exam_use_case = assign_exam_use_case
-        self.router = Router()
-
-        logger.info("Registering AdminHandler handlers...")
-        self._register_handlers()
-        self.get_all_users_use_case = get_all_users_use_case
-        self.create_exam_variant_use_case = create_exam_variant_use_case
-        self.get_all_themes_use_case = get_all_themes_use_case
-        self.get_theme_questions_count_use_case = get_theme_questions_count_use_case
-        self.get_all_exam_variants_use_case = get_all_exam_variants_use_case
-        self.assign_exam_use_case = assign_exam_use_case
+        self.get_assignment_details_use_case = get_assignment_details_use_case
+        self.get_user_statistics_use_case = get_user_statistics_use_case
         self.router = Router()
 
         logger.info("Registering AdminHandler handlers...")
@@ -110,6 +108,12 @@ class AdminHandler:
         self.router.callback_query.register(self.request_change_role, F.data.startswith(f"{UserRole.ADMIN.value}_change_role_"))
         self.router.callback_query.register(self.request_delete_user, F.data.startswith(f"{UserRole.ADMIN.value}_delete_user_"))
         self.router.callback_query.register(self.confirm_user_action, F.data.startswith(f"{UserRole.ADMIN.value}_confirm_change_role_") | F.data.startswith(f"{UserRole.ADMIN.value}_confirm_delete_user_"))
+
+        # Обработчики статистики пользователей
+        self.router.callback_query.register(self.show_user_statistics, F.data.startswith(f"{UserRole.ADMIN.value}_view_stats_"))
+        self.router.callback_query.register(self.show_statistics_page, F.data.startswith(f"{UserRole.ADMIN.value}_stats_page_"))
+        self.router.callback_query.register(self.show_assignment_details, F.data.startswith(f"{UserRole.ADMIN.value}_assignment_details_"))
+        self.router.callback_query.register(self.show_assignment_page, F.data.startswith(f"{UserRole.ADMIN.value}_assignment_page_"))
 
         # Обработчики назначения экзаменов
         self.router.callback_query.register(self.start_assign_exam, F.data == f"{UserRole.ADMIN.value}_assign_exam")
@@ -1502,5 +1506,254 @@ class AdminHandler:
             )
             await callback_query.answer()
             await state.clear()
+
+    # Обработчики статистики пользователей
+    async def show_user_statistics(self, callback_query: types.CallbackQuery, state: FSMContext):
+        """Показывает статистику по пользователю"""
+        telegram_id = int(callback_query.data.split("_")[-1])
+
+        try:
+            user = self.get_user_by_id_use_case(telegram_id)
+            if user is None:
+                await callback_query.answer("❌ Пользователь не найден", show_alert=True)
+                return
+
+            # Получаем статистику
+            statistics = self.get_user_statistics_use_case(telegram_id)
+
+            # Определяем роль на русском
+            role_names = {
+                UserRole.ADMIN: "👑 Администратор",
+                UserRole.EMPLOYEE: "👔 Работник",
+                UserRole.CANDIDATE: "👤 Кандидат"
+            }
+
+            # Формируем текст статистики
+            if statistics.total_assignments == 0:
+                stats_text = "Пользователю еще не назначено ни одного экзамена."
+                keyboard = get_user_management_keyboard(telegram_id, user.role)
+            else:
+                avg_score_text = f"{statistics.average_score}%" if statistics.average_score is not None else "N/A"
+
+                stats_text = (
+                    f"📊 <b>СТАТИСТИКА ПОЛЬЗОВАТЕЛЯ</b>\n\n"
+                    f"<b>Имя:</b> {user.name}\n"
+                    f"<b>Роль:</b> {role_names.get(user.role, user.role.value)}\n\n"
+                    f"<b>Всего назначений:</b> {statistics.total_assignments}\n"
+                    f"✅ Завершено: {statistics.completed_assignments}\n"
+                    f"▶️ В процессе: {statistics.in_progress_assignments}\n"
+                    f"⏳ Ожидает: {statistics.pending_assignments}\n"
+                    f"⏰ Просрочено: {statistics.expired_assignments}\n\n"
+                    f"<b>Средний балл:</b> {avg_score_text}\n\n"
+                    f"Нажмите на экзамен для просмотра деталей:"
+                )
+                keyboard = get_user_statistics_keyboard(telegram_id, statistics.assignments_details, page=0)
+
+            await callback_query.message.edit_text(
+                stats_text,
+                reply_markup=keyboard
+            )
+            await callback_query.answer()
+        except Exception as e:
+            error_message = ErrorHandler.format_error_for_user(e, UserRole.ADMIN)
+            await callback_query.message.edit_text(
+                error_message,
+                reply_markup=get_admin_main_menu()
+            )
+            await callback_query.answer()
+
+    async def show_statistics_page(self, callback_query: types.CallbackQuery, state: FSMContext):
+        """Показывает определенную страницу статистики"""
+        parts = callback_query.data.split("_")
+        telegram_id = int(parts[3])
+        page = int(parts[4])
+
+        try:
+            user = self.get_user_by_id_use_case(telegram_id)
+            if user is None:
+                await callback_query.answer("❌ Пользователь не найден", show_alert=True)
+                return
+
+            # Получаем статистику
+            statistics = self.get_user_statistics_use_case(telegram_id)
+
+            # Определяем роль на русском
+            role_names = {
+                UserRole.ADMIN: "👑 Администратор",
+                UserRole.EMPLOYEE: "👔 Работник",
+                UserRole.CANDIDATE: "👤 Кандидат"
+            }
+
+            avg_score_text = f"{statistics.average_score}%" if statistics.average_score is not None else "N/A"
+
+            stats_text = (
+                f"📊 <b>СТАТИСТИКА ПОЛЬЗОВАТЕЛЯ</b>\n\n"
+                f"<b>Имя:</b> {user.name}\n"
+                f"<b>Роль:</b> {role_names.get(user.role, user.role.value)}\n\n"
+                f"<b>Всего назначений:</b> {statistics.total_assignments}\n"
+                f"✅ Завершено: {statistics.completed_assignments}\n"
+                f"▶️ В процессе: {statistics.in_progress_assignments}\n"
+                f"⏳ Ожидает: {statistics.pending_assignments}\n"
+                f"⏰ Просрочено: {statistics.expired_assignments}\n\n"
+                f"<b>Средний балл:</b> {avg_score_text}\n\n"
+                f"Нажмите на экзамен для просмотра деталей:"
+            )
+
+            await callback_query.message.edit_text(
+                stats_text,
+                reply_markup=get_user_statistics_keyboard(telegram_id, statistics.assignments_details, page=page)
+            )
+            await callback_query.answer()
+        except Exception as e:
+            error_message = ErrorHandler.format_error_for_user(e, UserRole.ADMIN)
+            await callback_query.message.edit_text(
+                error_message,
+                reply_markup=get_admin_main_menu()
+            )
+            await callback_query.answer()
+
+    async def show_assignment_details(self, callback_query: types.CallbackQuery, state: FSMContext):
+        """Показывает детали конкретного назначения экзамена"""
+        assignment_id = int(callback_query.data.split("_")[-1])
+        await self._display_assignment_details(callback_query, assignment_id, page=0)
+
+    async def show_assignment_page(self, callback_query: types.CallbackQuery, state: FSMContext):
+        """Показывает определенную страницу детальной статистики"""
+        parts = callback_query.data.split("_")
+        assignment_id = int(parts[3])
+        telegram_id = int(parts[4])
+        page = int(parts[5])
+        await self._display_assignment_details(callback_query, assignment_id, page=page)
+
+    async def _display_assignment_details(self, callback_query: types.CallbackQuery, assignment_id: int, page: int = 0):
+        """Внутренний метод для отображения детальной статистики с пагинацией"""
+        QUESTIONS_PER_PAGE = 5  # Показываем по 5 вопросов на странице
+
+        try:
+            # Получаем детальную информацию о назначении
+            details = self.get_assignment_details_use_case(assignment_id)
+
+            if not details:
+                await callback_query.answer("❌ Назначение не найдено", show_alert=True)
+                return
+
+            assignment = details.assignment
+
+            # Получаем информацию о пользователе для кнопки "Назад"
+            user = self.get_user_by_id_use_case(assignment.assigned_to_user_id)
+            if not user:
+                await callback_query.answer("❌ Пользователь не найден", show_alert=True)
+                return
+
+            # Определяем эмодзи и текст статуса
+            status_info = {
+                'pending': ('⏳', 'Ожидает начала'),
+                'in_progress': ('▶️', 'В процессе'),
+                'completed': ('✅', 'Завершен'),
+                'expired': ('⏰', 'Просрочен')
+            }
+            status_emoji, status_text = status_info.get(assignment.status.value, ('❓', 'Неизвестный'))
+
+            # Формируем основную информацию
+            text = (
+                f"📊 <b>ДЕТАЛЬНАЯ СТАТИСТИКА</b>\n\n"
+                f"<b>Экзамен:</b> {details.exam_name}\n"
+            )
+
+            if details.exam_description:
+                text += f"<b>Описание:</b> {details.exam_description[:100]}{'...' if len(details.exam_description) > 100 else ''}\n"
+
+            if details.themes:
+                text += f"<b>Темы:</b> {', '.join(details.themes[:3])}{'...' if len(details.themes) > 3 else ''}\n"
+
+            text += (
+                f"\n{status_emoji} <b>Статус:</b> {status_text}\n"
+                f"<b>Назначен:</b> {assignment.assigned_at.strftime('%d.%m.%Y %H:%M')}\n"
+                f"<b>Дедлайн:</b> {assignment.deadline.strftime('%d.%m.%Y %H:%M')}\n"
+            )
+
+            if assignment.started_at:
+                text += f"<b>Начат:</b> {assignment.started_at.strftime('%d.%m.%Y %H:%M')}\n"
+
+            if assignment.completed_at:
+                text += f"<b>Завершен:</b> {assignment.completed_at.strftime('%d.%m.%Y %H:%M')}\n"
+
+            # Информация о результатах
+            if assignment.score is not None and assignment.max_score is not None:
+                percentage = round((assignment.score / assignment.max_score * 100), 2)
+                text += (
+                    f"\n<b>📈 РЕЗУЛЬТАТЫ:</b>\n"
+                    f"<b>Балл:</b> {assignment.score} из {assignment.max_score}\n"
+                    f"<b>Процент:</b> {percentage}%\n"
+                )
+
+            # Детали сессий
+            total_pages = 1
+            if details.sessions:
+                for session in details.sessions:
+                    text += (
+                        f"\n<b>📝 ДЕТАЛИ ПРОХОЖДЕНИЯ:</b>\n"
+                        f"<b>Всего вопросов:</b> {session['total_questions']}\n"
+                        f"<b>Отвечено:</b> {session['answered']}\n"
+                        f"✅ Правильно: {session['correct']}\n"
+                        f"❌ Неправильно: {session['incorrect']}\n"
+                        f"⏭ Пропущено: {session['skipped']}\n"
+                    )
+
+                    if session['total_time_seconds'] > 0:
+                        total_minutes = session['total_time_seconds'] // 60
+                        total_seconds = session['total_time_seconds'] % 60
+                        avg_seconds = session['average_time_seconds']
+                        text += (
+                            f"<b>⏱ Время:</b> {total_minutes}м {total_seconds}с\n"
+                            f"<b>Среднее на вопрос:</b> {avg_seconds}с\n"
+                        )
+
+                    # Детали по вопросам с пагинацией
+                    if session['question_details']:
+                        total_questions = len(session['question_details'])
+                        total_pages = (total_questions + QUESTIONS_PER_PAGE - 1) // QUESTIONS_PER_PAGE
+
+                        start_idx = page * QUESTIONS_PER_PAGE
+                        end_idx = min(start_idx + QUESTIONS_PER_PAGE, total_questions)
+
+                        text += f"\n<b>🔍 ОТВЕТЫ НА ВОПРОСЫ ({start_idx + 1}-{end_idx} из {total_questions}):</b>\n\n"
+
+                        for q in session['question_details'][start_idx:end_idx]:
+                            result_emoji = "✅" if q['is_correct'] else ("❌" if q['selected_answer'] != 'Пропущен' else "⏭")
+
+                            text += (
+                                f"{result_emoji} <b>Вопрос {q['question_order']}:</b>\n"
+                                f"<i>{q['question_text']}</i>\n"
+                                f"<b>Тема:</b> {q['theme']}\n\n"
+                            )
+
+                            # Показываем выбранный ответ
+                            if q['selected_answer'] == 'Пропущен':
+                                text += f"⏭ <b>Пропущен</b>\n"
+                            else:
+                                answer_marker = "✅" if q['is_correct'] else "❌"
+                                text += f"{answer_marker} <b>Ваш ответ:</b> {q['selected_answer']}\n"
+
+                            # Если неправильно, показываем правильный ответ
+                            if not q['is_correct'] and q['selected_answer'] != 'Пропущен':
+                                text += f"✅ <b>Правильный ответ:</b> {q['correct_answer']}\n"
+
+                            text += f"⏱ <b>Время:</b> {q['time_spent']}с\n\n"
+
+            await callback_query.message.edit_text(
+                text,
+                reply_markup=get_assignment_details_keyboard(user.telegram_id, assignment_id, page, total_pages)
+            )
+            await callback_query.answer()
+
+        except Exception as e:
+            logger.error(f"Ошибка при получении деталей назначения {assignment_id}: {e}", exc_info=True)
+            error_message = ErrorHandler.format_error_for_user(e, UserRole.ADMIN)
+            await callback_query.message.edit_text(
+                error_message,
+                reply_markup=get_admin_main_menu()
+            )
+            await callback_query.answer()
 
 

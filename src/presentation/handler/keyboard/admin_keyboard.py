@@ -310,6 +310,14 @@ def get_user_management_keyboard(telegram_id: int, current_role: UserRole) -> In
     # Проверяем, является ли пользователь супер-админом
     is_super_admin = telegram_id in SUPER_ADMIN_IDS
 
+    # Кнопка статистики доступна всем
+    keyboard.append([
+        InlineKeyboardButton(
+            text="📊 Посмотреть статистику",
+            callback_data=f"{UserRole.ADMIN.value}_view_stats_{telegram_id}"
+        )
+    ])
+
     if not is_super_admin:
         # Кнопки изменения роли
         role_buttons = []
@@ -561,4 +569,111 @@ def get_back_to_deadline_keyboard(candidate_id: int, exam_id: int) -> InlineKeyb
         ]
     ]
     return InlineKeyboardMarkup(inline_keyboard=keyboard)
+
+
+def get_user_statistics_keyboard(telegram_id: int, assignments_details: list, page: int = 0, items_per_page: int = 5) -> InlineKeyboardMarkup:
+    """Создает клавиатуру для просмотра детальной статистики по назначениям с пагинацией"""
+    keyboard = []
+
+    # Вычисляем диапазон для текущей страницы
+    start_idx = page * items_per_page
+    end_idx = start_idx + items_per_page
+    page_assignments = assignments_details[start_idx:end_idx]
+
+    for assignment in page_assignments:
+        # Определяем эмодзи статуса
+        status_emoji = {
+            'pending': '⏳',
+            'in_progress': '▶️',
+            'completed': '✅',
+            'expired': '⏰'
+        }.get(assignment['status'], '❓')
+
+        # Формируем текст кнопки
+        exam_name = assignment['exam_name'][:30] + '...' if len(assignment['exam_name']) > 30 else assignment['exam_name']
+
+        if assignment['percentage'] is not None:
+            button_text = f"{status_emoji} {exam_name} ({assignment['percentage']}%)"
+        else:
+            button_text = f"{status_emoji} {exam_name}"
+
+        keyboard.append([
+            InlineKeyboardButton(
+                text=button_text,
+                callback_data=f"{UserRole.ADMIN.value}_assignment_details_{assignment['assignment_id']}"
+            )
+        ])
+
+    # Кнопки навигации
+    nav_buttons = []
+    if page > 0:
+        nav_buttons.append(
+            InlineKeyboardButton(
+                text="⬅️ Назад",
+                callback_data=f"{UserRole.ADMIN.value}_stats_page_{telegram_id}_{page - 1}"
+            )
+        )
+    if end_idx < len(assignments_details):
+        nav_buttons.append(
+            InlineKeyboardButton(
+                text="➡️ Далее",
+                callback_data=f"{UserRole.ADMIN.value}_stats_page_{telegram_id}_{page + 1}"
+            )
+        )
+
+    if nav_buttons:
+        keyboard.append(nav_buttons)
+
+    keyboard.append([
+        InlineKeyboardButton(
+            text="◀️ Назад к пользователю",
+            callback_data=f"{UserRole.ADMIN.value}_select_user_{telegram_id}"
+        )
+    ])
+
+    return InlineKeyboardMarkup(inline_keyboard=keyboard)
+
+
+def get_assignment_details_keyboard(telegram_id: int, assignment_id: int, page: int = 0, total_pages: int = 1) -> InlineKeyboardMarkup:
+    """Создает клавиатуру для детального просмотра назначения с пагинацией"""
+    keyboard = []
+
+    # Добавляем навигацию по страницам если есть несколько страниц
+    if total_pages > 1:
+        nav_buttons = []
+        if page > 0:
+            nav_buttons.append(
+                InlineKeyboardButton(
+                    text="⬅️ Назад",
+                    callback_data=f"{UserRole.ADMIN.value}_assignment_page_{assignment_id}_{telegram_id}_{page - 1}"
+                )
+            )
+
+        # Показываем текущую страницу
+        nav_buttons.append(
+            InlineKeyboardButton(
+                text=f"• {page + 1}/{total_pages} •",
+                callback_data="noop"
+            )
+        )
+
+        if page < total_pages - 1:
+            nav_buttons.append(
+                InlineKeyboardButton(
+                    text="➡️ Далее",
+                    callback_data=f"{UserRole.ADMIN.value}_assignment_page_{assignment_id}_{telegram_id}_{page + 1}"
+                )
+            )
+
+        keyboard.append(nav_buttons)
+
+    keyboard.append([
+        InlineKeyboardButton(
+            text="◀️ Назад к статистике",
+            callback_data=f"{UserRole.ADMIN.value}_view_stats_{telegram_id}"
+        )
+    ])
+    return InlineKeyboardMarkup(inline_keyboard=keyboard)
+
+
 

@@ -24,6 +24,8 @@ from src.application.usecase.answer_exam_question_use_case import AnswerExamQues
 from src.application.usecase.complete_exam_use_case import CompleteExamUseCase
 from src.application.usecase.get_exam_question_count_use_case import GetExamQuestionCountUseCase
 from src.application.usecase.get_next_unanswered_question_use_case import GetNextUnansweredQuestionUseCase
+from src.application.usecase.get_user_statistics_use_case import GetUserStatisticsUseCase
+from src.application.usecase.get_assignment_details_use_case import GetAssignmentDetailsUseCase
 from src.config import DATABASE_URL, BOT_TOKEN
 from src.infrastructure.persistance.database import Database
 from src.infrastructure.persistance.repository.sqlalchemy_exam_assignment_repository import SQLAlchemyExamAssignmentRepository
@@ -154,6 +156,19 @@ async def start_bot():
     get_next_unanswered_question_use_case = GetNextUnansweredQuestionUseCase(
         exam_session_repository=exam_session_repository
     )
+    get_user_statistics_use_case = GetUserStatisticsUseCase(
+        exam_assignment_repository=exam_assignment_repository,
+        exam_session_repository=exam_session_repository,
+        exam_variant_repository=exam_variant_repository
+    )
+    get_assignment_details_use_case = GetAssignmentDetailsUseCase(
+        exam_assignment_repository=exam_assignment_repository,
+        exam_session_repository=exam_session_repository,
+        exam_variant_repository=exam_variant_repository,
+        question_repository=question_repository
+    )
+
+    # Handlers
 
     # Handlers
     admin_handler = AdminHandler(
@@ -167,6 +182,8 @@ async def start_bot():
         get_theme_questions_count_use_case=get_theme_questions_count_use_case,
         get_all_exam_variants_use_case=get_all_exam_variants_use_case,
         assign_exam_use_case=assign_exam_use_case,
+        get_user_statistics_use_case=get_user_statistics_use_case,
+        get_assignment_details_use_case=get_assignment_details_use_case,
     )
     shared_handler = SharedHandler(
         register_user_use_case,
