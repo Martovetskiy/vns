@@ -25,7 +25,8 @@ from src.presentation.handler.keyboard.employee_keyboard import (
     get_exam_completion_keyboard,
     get_employee_all_exams_keyboard,
     get_employee_free_exam_details_keyboard,
-    get_employee_settings_keyboard
+    get_employee_settings_keyboard,
+    get_learning_mode_next_question_keyboard
 )
 from src.presentation.handler.error_handler import ErrorHandler
 
@@ -90,6 +91,7 @@ class EmployeeHandler:
         self.router.callback_query.register(self.finish_exam, F.data.startswith(f"{UserRole.EMPLOYEE.value}_finish_exam_"))
         self.router.callback_query.register(self.show_settings, F.data == f"{UserRole.EMPLOYEE.value}_settings")
         self.router.callback_query.register(self.toggle_learning_mode, F.data == f"{UserRole.EMPLOYEE.value}_toggle_learning_mode")
+        self.router.callback_query.register(self.next_question_after_learning, F.data.startswith(f"{UserRole.EMPLOYEE.value}_next_question_"))
         logger.info("EmployeeHandler handlers registered")
 
     @staticmethod
@@ -121,6 +123,10 @@ class EmployeeHandler:
                 f"<b>Telegram ID:</b> <code>{user.telegram_id}</code>\n"
                 f"<b>Дата регистрации:</b> {user.created_at.strftime('%d.%m.%Y %H:%M')}\n"
                 f"<b>Активен до:</b> {user.active_until.strftime('%d.%m.%Y %H:%M')}\n"
+            )
+            await callback_query.message.edit_text(
+                text,
+                reply_markup=get_back_to_employee_menu()
             )
             await callback_query.answer()
         except Exception as e:
@@ -498,6 +504,67 @@ class EmployeeHandler:
                 time_spent
             )
 
+            # Проверяем, нужно ли показывать результат ответа (режим заучивания)
+            # Получаем сессию через метод get_active_exam_session_use_case, но нам нужен другой метод
+            # Используем exam_session_repository напрямую или создаем новый use case
+            session = self.get_active_exam_session_use_case._exam_session_repository.get_session_by_id(session_id)
+            if session:
+                assignment = self.get_exam_assignment_by_id_use_case(session.exam_assignment_id)
+                settings = self.get_user_settings_use_case(callback_query.from_user.id)
+
+                # Проверяем: режим заучивания включен И пользователь сам назначил себе экзамен
+                is_self_assigned = assignment.assigned_to_user_id == assignment.assigned_by_user_id
+                is_learning_mode = settings and settings.learning_mode_enabled
+
+                if is_learning_mode and is_self_assigned:
+                    # Показываем результат ответа
+                    selected_answer = next((a for a in question.answers if a.id == answer_id), None)
+                    is_correct = selected_answer.is_correct if selected_answer else False
+
+                    # Находим правильный ответ
+                    correct_answer = next((a for a in question.answers if a.is_correct), None)
+
+                    if is_correct:
+                        result_text = (
+                            f"✅ <b>Правильно!</b>\n\n"
+                            f"<b>Вопрос:</b> {question.content}\n\n"
+                            f"<b>Ваш ответ:</b> {selected_answer.content}"
+                        )
+                    else:
+                        result_text = (
+                            f"❌ <b>Неправильно</b>\n\n"
+                            f"<b>Вопрос:</b> {question.content}\n\n"
+                            f"<b>Ваш ответ:</b> {selected_answer.content if selected_answer else 'Не выбран'}\n\n"
+                            f"<b>Правильный ответ:</b> {correct_answer.content if correct_answer else 'Не найден'}"
+                        )
+
+                    total_questions = self.get_exam_question_count_use_case(session_id)
+                    next_question = question_number + 1
+
+                    if next_question < total_questions:
+                        # Есть еще вопросы - показываем кнопку "Следующий вопрос"
+                        await callback_query.message.edit_text(
+                            result_text,
+                            reply_markup=get_learning_mode_next_question_keyboard(session_id, next_question)
+                        )
+                    else:
+                        # Это был последний вопрос
+                        from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
+                        keyboard = [[
+                            InlineKeyboardButton(
+                                text="✅ Завершить экзамен",
+                                callback_data=f"{UserRole.EMPLOYEE.value}_finish_exam_{session_id}"
+                            )
+                        ]]
+                        await callback_query.message.edit_text(
+                            result_text + "\n\n✅ <b>Вы ответили на все вопросы!</b>",
+                            reply_markup=InlineKeyboardMarkup(inline_keyboard=keyboard)
+                        )
+
+                    await callback_query.answer()
+                    return
+
+            # Обычный режим - сразу переходим к следующему вопросу
             await callback_query.answer("✅ Ответ записан")
 
             # Переходим к следующему вопросу
@@ -676,6 +743,20 @@ class EmployeeHandler:
             await callback_query.answer(f"Режим заучивания {status_text}", show_alert=False)
         except Exception as e:
             logger.error(f"Error toggling learning mode: {e}")
+            error_message = ErrorHandler.format_error_for_user(e, UserRole.EMPLOYEE)
+            await callback_query.answer(f"❌ {error_message}", show_alert=True)
+
+    async def next_question_after_learning(self, callback_query: types.CallbackQuery):
+        """Переход к следующему вопросу после показа результата в режиме заучивания"""
+        parts = callback_query.data.split("_")
+        session_id = int(parts[-2])
+        question_number = int(parts[-1])
+
+        try:
+            await self._show_question(callback_query.message, session_id, question_number)
+            await callback_query.answer()
+        except Exception as e:
+            logger.error(f"Error showing next question: {e}")
             error_message = ErrorHandler.format_error_for_user(e, UserRole.EMPLOYEE)
             await callback_query.answer(f"❌ {error_message}", show_alert=True)
 

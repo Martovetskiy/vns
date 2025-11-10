@@ -232,3 +232,16 @@ def get_employee_settings_keyboard(learning_mode_enabled: bool) -> InlineKeyboar
     return InlineKeyboardMarkup(inline_keyboard=keyboard)
 
 
+def get_learning_mode_next_question_keyboard(session_id: int, question_number: int) -> InlineKeyboardMarkup:
+    """Создает клавиатуру для перехода к следующему вопросу в режиме заучивания"""
+    keyboard = [
+        [
+            InlineKeyboardButton(
+                text="➡️ Следующий вопрос",
+                callback_data=f"{UserRole.EMPLOYEE.value}_next_question_{session_id}_{question_number}"
+            )
+        ]
+    ]
+    return InlineKeyboardMarkup(inline_keyboard=keyboard)
+
+

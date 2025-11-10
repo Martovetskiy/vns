@@ -94,6 +94,11 @@ class CandidateHandler:
                 f"<b>Роль:</b> Кандидат\n"
                 f"<b>Telegram ID:</b> <code>{user.telegram_id}</code>\n"
                 f"<b>Дата регистрации:</b> {user.created_at.strftime('%d.%m.%Y %H:%M')}\n"
+                f"<b>Активен до:</b> {user.active_until.strftime('%d.%m.%Y %H:%M')}\n"
+            )
+            await callback_query.message.edit_text(
+                text,
+                reply_markup=get_back_to_candidate_menu()
             )
             await callback_query.answer()
         except Exception as e:
