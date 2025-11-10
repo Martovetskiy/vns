@@ -42,7 +42,9 @@ class SharedHandler:
             )
             await message.answer(
                 f"✅ <b>Регистрация успешна!</b>\n\n"
-                f"Добро пожаловать, {user.name}!",
+                f"Добро пожаловать, {user.name}!\n\n"
+                f"ℹ️ <i>Бот находится в раннем доступе и активно разрабатывается.</i>\n"
+                f"<i>Если возникнут вопросы, пишите @rednoir_tech</i>",
                 reply_markup=get_shared_main_menu(user_role=user.role)
             )
             await state.clear()
@@ -73,7 +75,9 @@ class SharedHandler:
         if existing_user is not None:
             await message.answer(
                 f"✅ <b>С возвращением!</b>\n\n"
-                f"Привет, {existing_user.name}!",
+                f"Привет, {existing_user.name}!\n\n"
+                f"ℹ️ <i>Бот находится в раннем доступе и активно разрабатывается.</i>\n"
+                f"<i>Если возникнут вопросы, пишите @rednoir_tech</i>",
                 reply_markup=get_shared_main_menu(user_role=existing_user.role)
             )
             return
@@ -83,7 +87,9 @@ class SharedHandler:
                 existing_user = self.register_user_use_case(message.from_user.id, message.from_user.first_name)
                 await message.answer(
                     f"✅ <b>Регистрация успешна!</b>\n\n"
-                    f"Добро пожаловать, {existing_user.name}!",
+                    f"Добро пожаловать, {existing_user.name}!\n\n"
+                    f"ℹ️ <i>Бот находится в раннем доступе и активно разрабатывается.</i>\n"
+                    f"<i>Если возникнут вопросы, пишите @rednoir_tech</i>",
                     reply_markup=get_shared_main_menu(user_role=existing_user.role)
                 )
                 return
