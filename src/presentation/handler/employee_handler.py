@@ -113,7 +113,6 @@ class EmployeeHandler:
                 f"<b>Дата регистрации:</b> {user.created_at.strftime('%d.%m.%Y %H:%M')}\n"
                 f"<b>Активен до:</b> {user.active_until.strftime('%d.%m.%Y %H:%M')}\n"
             )
-            await callback_query.message.edit_text(text, reply_markup=get_back_to_employee_menu())
             await callback_query.answer()
         except Exception as e:
             error_message = ErrorHandler.format_error_for_user(e, UserRole.EMPLOYEE)

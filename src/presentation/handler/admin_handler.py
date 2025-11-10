@@ -180,16 +180,13 @@ class AdminHandler:
             code = self.generate_invite_code_use_case(user_role=UserRole.CANDIDATE, created_user_id=callback_query.from_user.id)
             await callback_query.message.edit_text(
                 "✅ <b>КОД ДЛЯ КАНДИДАТА СОЗДАН</b>\n\n"
-                "🎫 <b>Скопируйте код ниже:</b>\n\n"
                 f"<code>{code.code}</code>\n\n"
-                "👤 <b>Тип доступа:</b> Кандидат (прохождение экзаменов)\n"
                 "🔄 <b>Использований:</b> 1 раз\n\n"
                 "📋 <b>Как использовать:</b>\n"
                 "1. Нажмите на код выше для копирования\n"
                 "2. Отправьте код кандидату\n"
                 "3. Кандидат отправляет /start боту\n"
-                "4. Вводит полученный код\n\n"
-                "⚠️ Код одноразовый и будет удален после использования",
+                "4. Вводит полученный код\n\n",
                 reply_markup=get_code_created_keyboard()
             )
         except Exception as e:

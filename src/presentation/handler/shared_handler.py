@@ -82,9 +82,9 @@ class SharedHandler:
             try:
                 existing_user = self.register_user_use_case(message.from_user.id, message.from_user.first_name)
                 await message.answer(
-                    f"✅ <b>Добро пожаловать, администратор!</b>\n\n"
-                    f"Привет, {existing_user.name}!",
-                    reply_markup=get_shared_main_menu(existing_user.role)
+                    f"✅ <b>Регистрация успешна!</b>\n\n"
+                    f"Добро пожаловать, {existing_user.name}!",
+                    reply_markup=get_shared_main_menu(user_role=existing_user.role)
                 )
                 return
             except Exception as e:
