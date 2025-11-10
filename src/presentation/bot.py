@@ -27,6 +27,8 @@ from src.application.usecase.get_exam_question_count_use_case import GetExamQues
 from src.application.usecase.get_next_unanswered_question_use_case import GetNextUnansweredQuestionUseCase
 from src.application.usecase.get_user_statistics_use_case import GetUserStatisticsUseCase
 from src.application.usecase.get_assignment_details_use_case import GetAssignmentDetailsUseCase
+from src.application.usecase.get_user_settings_use_case import GetUserSettingsUseCase
+from src.application.usecase.update_learning_mode_use_case import UpdateLearningModeUseCase
 from src.config import DATABASE_URL, BOT_TOKEN
 from src.infrastructure.persistance.database import Database
 from src.infrastructure.persistance.repository.sqlalchemy_exam_assignment_repository import SQLAlchemyExamAssignmentRepository
@@ -36,6 +38,7 @@ from src.infrastructure.persistance.repository.sqlalchemy_theme_repository impor
 from src.infrastructure.persistance.repository.sqlalchemy_user_repository import SQLAlchemyUserRepository
 from src.infrastructure.persistance.repository.sqlalchemy_exam_session_repository import SQLAlchemyExamSessionRepository
 from src.infrastructure.persistance.repository.sqlalchemy_question_repository import SQLAlchemyQuestionRepository
+from src.infrastructure.persistance.repository.sqlalchemy_user_settings_repository import SQLAlchemyUserSettingsRepository
 from src.infrastructure.service.random_invite_code_generator import RandomInviteCodeGenerator
 from src.presentation.handler.admin_handler import AdminHandler
 from src.presentation.handler.shared_handler import SharedHandler
@@ -64,6 +67,7 @@ async def start_bot():
     exam_assignment_repository = SQLAlchemyExamAssignmentRepository(database)
     exam_session_repository = SQLAlchemyExamSessionRepository(database)
     question_repository = SQLAlchemyQuestionRepository(database)
+    user_settings_repository = SQLAlchemyUserSettingsRepository(database)
 
     invite_code_generator = RandomInviteCodeGenerator()
 
@@ -175,6 +179,14 @@ async def start_bot():
         question_repository=question_repository
     )
 
+    get_user_settings_use_case = GetUserSettingsUseCase(
+        user_settings_repository=user_settings_repository
+    )
+
+    update_learning_mode_use_case = UpdateLearningModeUseCase(
+        user_settings_repository=user_settings_repository
+    )
+
     # Handlers
 
     # Handlers
@@ -209,6 +221,8 @@ async def start_bot():
         complete_exam_use_case=complete_exam_use_case,
         get_exam_question_count_use_case=get_exam_question_count_use_case,
         get_next_unanswered_question_use_case=get_next_unanswered_question_use_case,
+        get_user_settings_use_case=get_user_settings_use_case,
+        update_learning_mode_use_case=update_learning_mode_use_case,
     )
     candidate_handler = CandidateHandler(
         get_user_by_id_use_case=get_user_by_id_use_case,

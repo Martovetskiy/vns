@@ -26,6 +26,12 @@ def get_employee_main_menu() -> InlineKeyboardMarkup:
                 text="👤 Профиль",
                 callback_data=f"{UserRole.EMPLOYEE.value}_profile"
             )
+        ],
+        [
+            InlineKeyboardButton(
+                text="⚙️ Настройки",
+                callback_data=f"{UserRole.EMPLOYEE.value}_settings"
+            )
         ]
     ]
     return InlineKeyboardMarkup(inline_keyboard=keyboard)
@@ -202,3 +208,27 @@ def get_employee_free_exam_details_keyboard(exam_id: int) -> InlineKeyboardMarku
         ]
     ]
     return InlineKeyboardMarkup(inline_keyboard=keyboard)
+
+
+def get_employee_settings_keyboard(learning_mode_enabled: bool) -> InlineKeyboardMarkup:
+    """Создает клавиатуру настроек работника"""
+    learning_mode_text = "✅ Режим заучивания (вкл.)" if learning_mode_enabled else "❌ Режим заучивания (выкл.)"
+    learning_mode_callback = f"{UserRole.EMPLOYEE.value}_toggle_learning_mode"
+
+    keyboard = [
+        [
+            InlineKeyboardButton(
+                text=learning_mode_text,
+                callback_data=learning_mode_callback
+            )
+        ],
+        [
+            InlineKeyboardButton(
+                text="◀️ Назад в меню",
+                callback_data=f"{UserRole.EMPLOYEE.value}_main_menu"
+            )
+        ]
+    ]
+    return InlineKeyboardMarkup(inline_keyboard=keyboard)
+
+

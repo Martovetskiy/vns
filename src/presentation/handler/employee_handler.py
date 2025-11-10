@@ -13,6 +13,8 @@ from src.application.usecase.get_current_exam_question_use_case import GetCurren
 from src.application.usecase.answer_exam_question_use_case import AnswerExamQuestionUseCase
 from src.application.usecase.complete_exam_use_case import CompleteExamUseCase
 from src.application.usecase.get_exam_question_count_use_case import GetExamQuestionCountUseCase
+from src.application.usecase.get_user_settings_use_case import GetUserSettingsUseCase
+from src.application.usecase.update_learning_mode_use_case import UpdateLearningModeUseCase
 from src.domain.entity.user import UserRole
 from src.presentation.handler.keyboard.employee_keyboard import (
     get_employee_main_menu,
@@ -22,7 +24,8 @@ from src.presentation.handler.keyboard.employee_keyboard import (
     get_exam_question_keyboard,
     get_exam_completion_keyboard,
     get_employee_all_exams_keyboard,
-    get_employee_free_exam_details_keyboard
+    get_employee_free_exam_details_keyboard,
+    get_employee_settings_keyboard
 )
 from src.presentation.handler.error_handler import ErrorHandler
 
@@ -44,6 +47,8 @@ class EmployeeHandler:
             complete_exam_use_case: CompleteExamUseCase,
             get_exam_question_count_use_case: GetExamQuestionCountUseCase,
             get_next_unanswered_question_use_case,
+            get_user_settings_use_case: GetUserSettingsUseCase,
+            update_learning_mode_use_case: UpdateLearningModeUseCase,
     ):
         self.get_user_by_id_use_case = get_user_by_id_use_case
         self.get_user_exam_assignments_use_case = get_user_exam_assignments_use_case
@@ -57,6 +62,8 @@ class EmployeeHandler:
         self.complete_exam_use_case = complete_exam_use_case
         self.get_exam_question_count_use_case = get_exam_question_count_use_case
         self.get_next_unanswered_question_use_case = get_next_unanswered_question_use_case
+        self.get_user_settings_use_case = get_user_settings_use_case
+        self.update_learning_mode_use_case = update_learning_mode_use_case
         self.router = Router()
 
         # Словарь для отслеживания времени начала ответа на вопрос
@@ -81,6 +88,8 @@ class EmployeeHandler:
         self.router.callback_query.register(self.answer_question, F.data.startswith(f"{UserRole.EMPLOYEE.value}_answer_"))
         self.router.callback_query.register(self.skip_question, F.data.startswith(f"{UserRole.EMPLOYEE.value}_skip_question_"))
         self.router.callback_query.register(self.finish_exam, F.data.startswith(f"{UserRole.EMPLOYEE.value}_finish_exam_"))
+        self.router.callback_query.register(self.show_settings, F.data == f"{UserRole.EMPLOYEE.value}_settings")
+        self.router.callback_query.register(self.toggle_learning_mode, F.data == f"{UserRole.EMPLOYEE.value}_toggle_learning_mode")
         logger.info("EmployeeHandler handlers registered")
 
     @staticmethod
@@ -617,3 +626,57 @@ class EmployeeHandler:
                 UserRole.EMPLOYEE
             )
         )
+
+    async def show_settings(self, callback_query: types.CallbackQuery):
+        """Показать меню настроек работника"""
+        try:
+            settings = self.get_user_settings_use_case(callback_query.from_user.id)
+
+            await callback_query.message.edit_text(
+                "⚙️ <b>НАСТРОЙКИ</b>\n\n"
+                f"<b>Режим заучивания:</b> {'✅ Включен' if settings.learning_mode_enabled else '❌ Выключен'}\n\n"
+                "ℹ️ <i>Режим заучивания</i> - при включении этого режима после каждого ответа "
+                "на вопрос вы будете видеть правильный ответ и пояснения. "
+                "Это помогает лучше запоминать материал во время прохождения экзамена.\n\n"
+                "Нажмите на кнопку, чтобы переключить режим:",
+                reply_markup=get_employee_settings_keyboard(settings.learning_mode_enabled)
+            )
+            await callback_query.answer()
+        except Exception as e:
+            logger.error(f"Error showing settings: {e}")
+            error_message = ErrorHandler.format_error_for_user(e, UserRole.EMPLOYEE)
+            await callback_query.message.edit_text(
+                error_message,
+                reply_markup=get_employee_main_menu()
+            )
+            await callback_query.answer("❌ Ошибка!", show_alert=True)
+
+    async def toggle_learning_mode(self, callback_query: types.CallbackQuery):
+        """Переключить режим заучивания"""
+        try:
+            # Получаем текущие настройки
+            settings = self.get_user_settings_use_case(callback_query.from_user.id)
+
+            # Переключаем режим
+            new_mode = not settings.learning_mode_enabled
+            self.update_learning_mode_use_case(callback_query.from_user.id, new_mode)
+
+            # Обновляем сообщение
+            await callback_query.message.edit_text(
+                "⚙️ <b>НАСТРОЙКИ</b>\n\n"
+                f"<b>Режим заучивания:</b> {'✅ Включен' if new_mode else '❌ Выключен'}\n\n"
+                "ℹ️ <i>Режим заучивания</i> - при включении этого режима после каждого ответа "
+                "на вопрос вы будете видеть правильный ответ и пояснения. "
+                "Это помогает лучше запоминать материал во время прохождения экзамена.\n\n"
+                "Нажмите на кнопку, чтобы переключить режим:",
+                reply_markup=get_employee_settings_keyboard(new_mode)
+            )
+
+            status_text = "включен ✅" if new_mode else "выключен ❌"
+            await callback_query.answer(f"Режим заучивания {status_text}", show_alert=False)
+        except Exception as e:
+            logger.error(f"Error toggling learning mode: {e}")
+            error_message = ErrorHandler.format_error_for_user(e, UserRole.EMPLOYEE)
+            await callback_query.answer(f"❌ {error_message}", show_alert=True)
+
+

@@ -145,3 +145,16 @@ class ExamQuestionAnswerModel(Base):
         return f"<ExamQuestionAnswerModel(id={self.id}, exam_session_id={self.exam_session_id}, question_id={self.question_id}, is_correct={self.is_correct})>"
 
 
+class UserSettingsModel(Base):
+    """Настройки пользователя"""
+    __tablename__ = "user_settings"
+
+    user_id = Column(BigInteger, primary_key=True, autoincrement=False)  # Telegram ID
+    learning_mode_enabled = Column(Boolean, nullable=False, default=False)  # Режим заучивания
+    created_at = Column(DateTime, nullable=False, default=lambda: datetime.now(UTC))
+    updated_at = Column(DateTime, nullable=False, default=lambda: datetime.now(UTC), onupdate=lambda: datetime.now(UTC))
+
+    def __repr__(self):
+        return f"<UserSettingsModel(user_id={self.user_id}, learning_mode_enabled={self.learning_mode_enabled})>"
+
+
