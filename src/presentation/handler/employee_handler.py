@@ -32,6 +32,16 @@ from src.presentation.handler.error_handler import ErrorHandler
 
 logger = logging.getLogger(__name__)
 
+# 🎨 КОНСТАНТЫ ДЛЯ ИЗОБРАЖЕНИЙ И БАННЕРОВ
+MAIN_MENU_IMAGE = "https://i.imgur.com/example1.jpg"  # Главное меню
+PROFILE_IMAGE = "https://i.imgur.com/example2.jpg"  # Профиль
+EXAM_LIST_IMAGE = "https://i.imgur.com/example3.jpg"  # Список экзаменов
+EXAM_DETAILS_IMAGE = "https://i.imgur.com/example4.jpg"  # Детали экзамена
+QUESTION_IMAGE = "https://i.imgur.com/example5.jpg"  # Вопрос
+SETTINGS_IMAGE = "https://i.imgur.com/example6.jpg"  # Настройки
+SUCCESS_IMAGE = "https://i.imgur.com/example7.jpg"  # Успех
+LEARNING_MODE_IMAGE = "https://i.imgur.com/example8.jpg"  # Режим заучивания
+
 
 class EmployeeHandler:
     def __init__(
@@ -96,7 +106,16 @@ class EmployeeHandler:
 
     @staticmethod
     async def main_menu(callback_query: types.CallbackQuery):
-        new_text = "Главное меню работника"
+        new_text = (
+            "🏢 <b>РАБОТНИК КОМПАНИИ</b>\n\n"
+            "🎯 Добро пожаловать в личный кабинет!\n\n"
+            "📊 Здесь вы можете:\n"
+            "   • Просматривать назначенные экзамены\n"
+            "   • Проходить тестирование\n"
+            "   • Самостоятельно выбирать экзамены\n"
+            "   • Настраивать режим обучения\n\n"
+            "Выберите нужный раздел ⬇️"
+        )
         new_markup = get_employee_main_menu()
 
         # Проверяем, нужно ли обновлять сообщение
@@ -114,15 +133,29 @@ class EmployeeHandler:
         try:
             user = self.get_user_by_id_use_case(callback_query.from_user.id)
             if user is None:
-                await callback_query.answer("Пользователь не найден", show_alert=True)
+                await callback_query.answer("❌ Пользователь не найден", show_alert=True)
                 return
+
+            # Вычисляем срок действия аккаунта
+            from datetime import datetime, UTC
+            now = datetime.now(UTC)
+            active_until = user.active_until
+            if active_until.tzinfo is None:
+                active_until = active_until.replace(tzinfo=UTC)
+
+            days_left = (active_until - now).days
+            status_emoji = "✅" if days_left > 30 else "⚠️" if days_left > 7 else "🔴"
+
             text = (
-                f"👤 <b>Профиль работника</b>\n\n"
-                f"<b>Имя:</b> {user.name}\n"
-                f"<b>Роль:</b> Работник\n"
-                f"<b>Telegram ID:</b> <code>{user.telegram_id}</code>\n"
-                f"<b>Дата регистрации:</b> {user.created_at.strftime('%d.%m.%Y %H:%M')}\n"
-                f"<b>Активен до:</b> {user.active_until.strftime('%d.%m.%Y %H:%M')}\n"
+                "👤 <b>ВАШ ПРОФИЛЬ</b>\n\n"
+                f"🏷 <b>Имя:</b> {user.name}\n"
+                f"💼 <b>Роль:</b> Работник компании\n"
+                f"🆔 <b>Telegram ID:</b> <code>{user.telegram_id}</code>\n\n"
+                f"📅 <b>Дата регистрации:</b>\n"
+                f"   └ {user.created_at.strftime('%d.%m.%Y в %H:%M')}\n\n"
+                f"{status_emoji} <b>Статус аккаунта:</b>\n"
+                f"   └ Активен до {user.active_until.strftime('%d.%m.%Y')}\n"
+                f"   └ Осталось дней: <b>{days_left}</b>"
             )
             await callback_query.message.edit_text(
                 text,
@@ -145,8 +178,10 @@ class EmployeeHandler:
             if not assignments:
                 await callback_query.message.edit_text(
                     "📋 <b>МОИ НАЗНАЧЕНИЯ</b>\n\n"
-                    "У вас пока нет назначенных экзаменов.\n"
-                    "Вы можете выбрать экзамен из раздела \"Все экзамены\".",
+                    "📭 <i>У вас пока нет назначенных экзаменов</i>\n\n"
+                    "💡 <b>Что можно сделать:</b>\n"
+                    "   • Выбрать экзамен из раздела «Все экзамены»\n"
+                    "   • Дождаться назначения от администратора",
                     reply_markup=get_back_to_employee_menu()
                 )
                 await callback_query.answer()
@@ -155,14 +190,24 @@ class EmployeeHandler:
             # Сортируем по дате назначения (новые первыми)
             assignments_sorted = sorted(assignments, key=lambda a: a.assigned_at, reverse=True)
 
+            # Подсчитываем статусы
+            pending = sum(1 for a in assignments_sorted if a.status.value == 'pending')
+            in_progress = sum(1 for a in assignments_sorted if a.status.value == 'in_progress')
+            completed = sum(1 for a in assignments_sorted if a.status.value == 'completed')
+
             await callback_query.message.edit_text(
-                f"📋 <b>МОИ НАЗНАЧЕНИЯ</b>\n\n"
-                f"Всего назначено: {len(assignments_sorted)}\n\n"
-                f"⏳ - Ожидает выполнения\n"
-                f"▶️ - В процессе\n"
-                f"✅ - Завершен\n"
-                f"❌ - Просрочен\n\n"
-                f"Выберите экзамен для просмотра деталей:",
+                "📋 <b>МОИ НАЗНАЧЕНИЯ</b>\n\n"
+                f"📊 <b>Статистика:</b>\n"
+                f"   • Всего: <b>{len(assignments_sorted)}</b>\n"
+                f"   • ⏳ Ожидают: <b>{pending}</b>\n"
+                f"   • ▶️ В процессе: <b>{in_progress}</b>\n"
+                f"   • ✅ Завершено: <b>{completed}</b>\n\n"
+                "🔖 <b>Легенда:</b>\n"
+                "   ⏳ Ожидает выполнения\n"
+                "   ▶️ В процессе\n"
+                "   ✅ Завершен\n"
+                "   ❌ Просрочен\n\n"
+                "Выберите экзамен ⬇️",
                 reply_markup=get_employee_exams_list_keyboard(assignments_sorted, page=0)
             )
             await callback_query.answer()
@@ -182,7 +227,8 @@ class EmployeeHandler:
             if not exams:
                 await callback_query.message.edit_text(
                     "📚 <b>ВСЕ ЭКЗАМЕНЫ</b>\n\n"
-                    "Нет доступных экзаменов.",
+                    "📭 <i>Пока нет доступных экзаменов</i>\n\n"
+                    "⏳ Ожидайте добавления новых тестов от администратора",
                     reply_markup=get_back_to_employee_menu()
                 )
                 await callback_query.answer()
@@ -192,9 +238,13 @@ class EmployeeHandler:
             exams_sorted = sorted(exams, key=lambda e: e.name)
 
             await callback_query.message.edit_text(
-                f"📚 <b>ВСЕ ЭКЗАМЕНЫ</b>\n\n"
-                f"Доступно экзаменов: {len(exams_sorted)}\n\n"
-                f"Выберите экзамен для прохождения:",
+                "📚 <b>ВСЕ ЭКЗАМЕНЫ</b>\n\n"
+                f"📖 <b>Доступно экзаменов:</b> {len(exams_sorted)}\n\n"
+                "💡 <b>Как это работает:</b>\n"
+                "   • Выберите интересующий экзамен\n"
+                "   • Ознакомьтесь с описанием\n"
+                "   • Начните прохождение\n\n"
+                "🎯 Выберите экзамен ⬇️",
                 reply_markup=get_employee_all_exams_keyboard(exams_sorted, page=0)
             )
             await callback_query.answer()
@@ -524,18 +574,31 @@ class EmployeeHandler:
                     # Находим правильный ответ
                     correct_answer = next((a for a in question.answers if a.is_correct), None)
 
+                    total_questions = self.get_exam_question_count_use_case(session_id)
+                    next_question = question_number + 1
+                    progress = f"{next_question}/{total_questions}"
+
                     if is_correct:
                         result_text = (
-                            f"✅ <b>Правильно!</b>\n\n"
-                            f"<b>Вопрос:</b> {question.content}\n\n"
-                            f"<b>Ваш ответ:</b> {selected_answer.content}"
+                            "✅ <b>ПРАВИЛЬНО!</b>\n\n"
+                            f"📊 <b>Прогресс:</b> {progress}\n\n"
+                            f"❓ <b>Вопрос:</b>\n"
+                            f"   {question.content}\n\n"
+                            f"✔️ <b>Ваш ответ:</b>\n"
+                            f"   {selected_answer.content}\n\n"
+                            "🎯 <b>Отлично!</b> Вы правильно ответили на вопрос."
                         )
                     else:
                         result_text = (
-                            f"❌ <b>Неправильно</b>\n\n"
-                            f"<b>Вопрос:</b> {question.content}\n\n"
-                            f"<b>Ваш ответ:</b> {selected_answer.content if selected_answer else 'Не выбран'}\n\n"
-                            f"<b>Правильный ответ:</b> {correct_answer.content if correct_answer else 'Не найден'}"
+                            "❌ <b>НЕПРАВИЛЬНО</b>\n\n"
+                            f"📊 <b>Прогресс:</b> {progress}\n\n"
+                            f"❓ <b>Вопрос:</b>\n"
+                            f"   {question.content}\n\n"
+                            f"❌ <b>Ваш ответ:</b>\n"
+                            f"   {selected_answer.content if selected_answer else 'Не выбран'}\n\n"
+                            f"✅ <b>Правильный ответ:</b>\n"
+                            f"   {correct_answer.content if correct_answer else 'Не найден'}\n\n"
+                            "💡 <i>Запомните правильный ответ для следующего раза!</i>"
                         )
 
                     total_questions = self.get_exam_question_count_use_case(session_id)
@@ -632,14 +695,43 @@ class EmployeeHandler:
             if session.max_possible_score and session.max_possible_score > 0:
                 percentage = (session.total_score / session.max_possible_score * 100)
 
-            result_emoji = "🎉" if percentage >= 80 else "✅" if percentage >= 60 else "📊"
+            # Выбираем эмодзи и оценку
+            if percentage >= 90:
+                result_emoji = "🏆"
+                grade = "ОТЛИЧНО"
+                grade_emoji = "⭐⭐⭐⭐⭐"
+                comment = "Превосходный результат!"
+            elif percentage >= 80:
+                result_emoji = "🎉"
+                grade = "ОТЛИЧНО"
+                grade_emoji = "⭐⭐⭐⭐"
+                comment = "Отличная работа!"
+            elif percentage >= 70:
+                result_emoji = "✅"
+                grade = "ХОРОШО"
+                grade_emoji = "⭐⭐⭐"
+                comment = "Хороший результат!"
+            elif percentage >= 60:
+                result_emoji = "📊"
+                grade = "УДОВЛЕТВОРИТЕЛЬНО"
+                grade_emoji = "⭐⭐"
+                comment = "Есть к чему стремиться"
+            else:
+                result_emoji = "📉"
+                grade = "НЕУДОВЛЕТВОРИТЕЛЬНО"
+                grade_emoji = "⭐"
+                comment = "Рекомендуем повторить материал"
 
             await callback_query.message.edit_text(
                 f"{result_emoji} <b>ЭКЗАМЕН ЗАВЕРШЕН!</b>\n\n"
-                f"<b>Ваш результат:</b>\n"
-                f"Правильных ответов: {session.total_score}/{session.max_possible_score}\n"
-                f"Процент: {percentage:.1f}%\n\n"
-                f"Время завершения: {session.completed_at.strftime('%d.%m.%Y %H:%M')}",
+                f"🎯 <b>Оценка:</b> {grade}\n"
+                f"   {grade_emoji}\n\n"
+                f"📊 <b>Результаты:</b>\n"
+                f"   • Правильных ответов: <b>{session.total_score:.0f}/{session.max_possible_score:.0f}</b>\n"
+                f"   • Процент выполнения: <b>{percentage:.1f}%</b>\n\n"
+                f"💬 <i>{comment}</i>\n\n"
+                f"🕐 <b>Завершено:</b>\n"
+                f"   {session.completed_at.strftime('%d.%m.%Y в %H:%M')}",
                 reply_markup=get_exam_completion_keyboard(session.exam_assignment_id, UserRole.EMPLOYEE)
             )
             await callback_query.answer("✅ Экзамен завершен!")
@@ -659,7 +751,9 @@ class EmployeeHandler:
 
         if result is None:
             await message.edit_text(
-                "❌ Вопрос не найден",
+                "❌ <b>ОШИБКА</b>\n\n"
+                "❌ Вопрос не найден\n\n"
+                "Пожалуйста, вернитесь в меню и попробуйте снова.",
                 reply_markup=get_employee_main_menu()
             )
             return
@@ -671,20 +765,32 @@ class EmployeeHandler:
         shuffled_answers = question.answers.copy() if question.answers else []
         random.shuffle(shuffled_answers)
 
-        # Формируем текст с вариантами ответов
+        # Формируем текст с вариантами ответов с красивым форматированием
         answers_text = ""
-        for idx, answer in enumerate(shuffled_answers, start=1):
-            answers_text += f"\n{idx}. {answer.content}"
+        answer_emojis = ["1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣", "6️⃣", "7️⃣", "8️⃣", "9️⃣", "🔟"]
+        for idx, answer in enumerate(shuffled_answers):
+            emoji = answer_emojis[idx] if idx < len(answer_emojis) else f"{idx + 1}."
+            answers_text += f"\n{emoji} {answer.content}"
+
+        # Прогресс бар
+        progress = question_number + 1
+        progress_percent = int((progress / total_questions) * 100)
+        progress_bars = int(progress_percent / 10)
+        progress_bar = "▓" * progress_bars + "░" * (10 - progress_bars)
 
         # Сохраняем время начала ответа на вопрос
         key = f"{message.chat.id}_{session_id}_{question_number}"
         self.question_start_times[key] = datetime.now(UTC)
 
         await message.edit_text(
-            f"📝 <b>Вопрос {question_number + 1} из {total_questions}</b>\n\n"
-            f"{question.content}\n"
+            "📝 <b>ВОПРОС</b>\n\n"
+            f"📊 <b>Прогресс:</b> {progress}/{total_questions}\n"
+            f"[{progress_bar}] {progress_percent}%\n\n"
+            f"❓ <b>Вопрос:</b>\n"
+            f"{question.content}\n\n"
+            f"📋 <b>Варианты ответа:</b>"
             f"{answers_text}\n\n"
-            f"Выберите вариант ответа:",
+            "💡 Выберите правильный ответ ⬇️",
             reply_markup=get_exam_question_keyboard(
                 session_id,
                 question_number,
@@ -699,13 +805,25 @@ class EmployeeHandler:
         try:
             settings = self.get_user_settings_use_case(callback_query.from_user.id)
 
+            mode_status = "🟢 Включен" if settings.learning_mode_enabled else "🔴 Выключен"
+            mode_emoji = "✅" if settings.learning_mode_enabled else "❌"
+
             await callback_query.message.edit_text(
-                "⚙️ <b>НАСТРОЙКИ</b>\n\n"
-                f"<b>Режим заучивания:</b> {'✅ Включен' if settings.learning_mode_enabled else '❌ Выключен'}\n\n"
-                "ℹ️ <i>Режим заучивания</i> - при включении этого режима после каждого ответа "
-                "на вопрос вы будете видеть правильный ответ и пояснения. "
-                "Это помогает лучше запоминать материал во время прохождения экзамена.\n\n"
-                "Нажмите на кнопку, чтобы переключить режим:",
+                "⚙️ <b>НАСТРОЙКИ</b>"
+                f"{mode_emoji} <b>Режим заучивания</b>\n"
+                f"   └ Статус: {mode_status}\n\n"
+                "📖 <b>Описание режима:</b>\n"
+                "   При включении этого режима вы\n"
+                "   будете видеть правильный ответ\n"
+                "   после каждого вопроса.\n\n"
+                "💡 <b>Для кого подходит:</b>\n"
+                "   • Для самостоятельного обучения\n"
+                "   • Для закрепления материала\n"
+                "   • Для подготовки к экзамену\n\n"
+                "⚠️ <i>Работает только для экзаменов,\n"
+                "   которые вы назначили себе сами</i>\n\n"
+                ""
+                "Нажмите кнопку для изменения ⬇️",
                 reply_markup=get_employee_settings_keyboard(settings.learning_mode_enabled)
             )
             await callback_query.answer()
@@ -728,18 +846,31 @@ class EmployeeHandler:
             new_mode = not settings.learning_mode_enabled
             self.update_learning_mode_use_case(callback_query.from_user.id, new_mode)
 
+            mode_status = "🟢 Включен" if new_mode else "🔴 Выключен"
+            mode_emoji = "✅" if new_mode else "❌"
+
             # Обновляем сообщение
             await callback_query.message.edit_text(
-                "⚙️ <b>НАСТРОЙКИ</b>\n\n"
-                f"<b>Режим заучивания:</b> {'✅ Включен' if new_mode else '❌ Выключен'}\n\n"
-                "ℹ️ <i>Режим заучивания</i> - при включении этого режима после каждого ответа "
-                "на вопрос вы будете видеть правильный ответ и пояснения. "
-                "Это помогает лучше запоминать материал во время прохождения экзамена.\n\n"
-                "Нажмите на кнопку, чтобы переключить режим:",
+            "<b>НАСТРОЙКИ</b>"
+                ""
+                f"{mode_emoji} <b>Режим заучивания</b>\n"
+                f"   └ Статус: {mode_status}\n\n"
+                "📖 <b>Описание режима:</b>\n"
+                "   При включении этого режима вы\n"
+                "   будете видеть правильный ответ\n"
+                "   после каждого вопроса.\n\n"
+                "💡 <b>Для кого подходит:</b>\n"
+                "   • Для самостоятельного обучения\n"
+                "   • Для закрепления материала\n"
+                "   • Для подготовки к экзамену\n\n"
+                "⚠️ <i>Работает только для экзаменов,\n"
+                "   которые вы назначили себе сами</i>\n\n"
+                ""
+                "Нажмите кнопку для изменения ⬇️",
                 reply_markup=get_employee_settings_keyboard(new_mode)
             )
 
-            status_text = "включен ✅" if new_mode else "выключен ❌"
+            status_text = "включен 🟢" if new_mode else "выключен 🔴"
             await callback_query.answer(f"Режим заучивания {status_text}", show_alert=False)
         except Exception as e:
             logger.error(f"Error toggling learning mode: {e}")

@@ -26,6 +26,14 @@ from src.presentation.handler.error_handler import ErrorHandler
 
 logger = logging.getLogger(__name__)
 
+# 🎨 КОНСТАНТЫ ДЛЯ ИЗОБРАЖЕНИЙ И БАННЕРОВ
+MAIN_MENU_IMAGE = "https://i.imgur.com/candidate1.jpg"
+PROFILE_IMAGE = "https://i.imgur.com/candidate2.jpg"
+EXAM_LIST_IMAGE = "https://i.imgur.com/candidate3.jpg"
+EXAM_DETAILS_IMAGE = "https://i.imgur.com/candidate4.jpg"
+QUESTION_IMAGE = "https://i.imgur.com/candidate5.jpg"
+SUCCESS_IMAGE = "https://i.imgur.com/candidate6.jpg"
+
 
 class CandidateHandler:
     def __init__(
@@ -77,7 +85,13 @@ class CandidateHandler:
     @staticmethod
     async def main_menu(callback_query: types.CallbackQuery):
         await callback_query.message.edit_text(
-            "Главное меню кандидата:",
+            "🎓 <b>КАНДИДАТ</b>\n\n"
+            "👋 Добро пожаловать!\n\n"
+            "📚 В этом разделе вы можете:\n"
+            "   • Просматривать назначенные экзамены\n"
+            "   • Проходить тестирование\n"
+            "   • Отслеживать свои результаты\n\n"
+            "Выберите нужный раздел ⬇️",
             reply_markup=get_candidate_main_menu()
         )
         await callback_query.answer()
@@ -86,15 +100,29 @@ class CandidateHandler:
         try:
             user = self.get_user_by_id_use_case(callback_query.from_user.id)
             if user is None:
-                await callback_query.answer("Пользователь не найден", show_alert=True)
+                await callback_query.answer("❌ Пользователь не найден", show_alert=True)
                 return
+
+            # Вычисляем срок действия аккаунта
+            from datetime import datetime, UTC
+            now = datetime.now(UTC)
+            active_until = user.active_until
+            if active_until.tzinfo is None:
+                active_until = active_until.replace(tzinfo=UTC)
+
+            days_left = (active_until - now).days
+            status_emoji = "✅" if days_left > 30 else "⚠️" if days_left > 7 else "🔴"
+
             text = (
-                f"👤 <b>Профиль кандидата</b>\n\n"
-                f"<b>Имя:</b> {user.name}\n"
-                f"<b>Роль:</b> Кандидат\n"
-                f"<b>Telegram ID:</b> <code>{user.telegram_id}</code>\n"
-                f"<b>Дата регистрации:</b> {user.created_at.strftime('%d.%m.%Y %H:%M')}\n"
-                f"<b>Активен до:</b> {user.active_until.strftime('%d.%m.%Y %H:%M')}\n"
+                "👤 <b>ВАШ ПРОФИЛЬ</b>\n\n"
+                f"🏷 <b>Имя:</b> {user.name}\n"
+                f"🎓 <b>Роль:</b> Кандидат\n"
+                f"🆔 <b>Telegram ID:</b> <code>{user.telegram_id}</code>\n\n"
+                f"📅 <b>Дата регистрации:</b>\n"
+                f"   └ {user.created_at.strftime('%d.%m.%Y в %H:%M')}\n\n"
+                f"{status_emoji} <b>Статус аккаунта:</b>\n"
+                f"   └ Активен до {user.active_until.strftime('%d.%m.%Y')}\n"
+                f"   └ Осталось дней: <b>{days_left}</b>"
             )
             await callback_query.message.edit_text(
                 text,
